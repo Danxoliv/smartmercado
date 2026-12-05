@@ -191,7 +191,7 @@ def projetar(lancamentos: list[dict], inicio: date, meses: int = 12, saldo_inici
         if m["saldo_minimo"] is None or saldo < m["saldo_minimo"]:
             m["saldo_minimo"], m["dia_minimo"] = saldo, d.isoformat()
         m["saldo_final"] = saldo
-        dias.append({"data": d.isoformat(), "saldo": _reais(saldo)})
+        dias.append({"data": d.isoformat(), "saldo": _reais(saldo), **{CAMPOS_MES[t]: _reais(c) for t, c in por_dia.get(d, {}).items() if c}})
         d += timedelta(days=1)
 
     saida = []

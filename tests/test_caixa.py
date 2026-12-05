@@ -79,7 +79,7 @@ def test_projetar_um_mes():
     assert m["custo_vida"] == 800 == 300 + 300 + 200                              # saídas + diários + cartão (sem economia)
     assert m["saldo_final"] == 250 == p["saldo_final"] == 100 + 150
     assert (m["saldo_minimo"], m["dia_minimo"]) == (-240, "2026-11-04")           # antes do salário do dia 5
-    assert len(p["dias"]) == 30 and p["dias"][0] == {"data": "2026-11-01", "saldo": -210.0} and p["dias"][-1]["saldo"] == 250
+    assert len(p["dias"]) == 30 and p["dias"][0] == {"data": "2026-11-01", "saldo": -210.0, "saidas": 300.0, "diarios": 10.0} and p["dias"][-1]["saldo"] == 250
 
 
 def test_projetar_12_meses_por_padrao_e_virada_de_ano():

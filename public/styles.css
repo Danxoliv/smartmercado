@@ -234,3 +234,16 @@ label { font-size: .8rem; color: var(--sub); display: block; margin-bottom: 4px;
 .tabela.compacta td:first-child, .tabela.compacta th:first-child { white-space: nowrap; }
 .tabela.compacta td, .tabela.compacta th { padding: 6px 3px; font-size: .8rem; }
 .segmentos button { font-size: .74rem; padding: 0 2px; }
+
+/* Dia a dia e horizonte */
+.dia-a-dia td.zero { color: var(--sub); opacity: .5; }
+.horizonte { border-collapse: separate; border-spacing: 2px; font-size: .7rem; }
+.horizonte th { position: sticky; top: 0; background: var(--fundo); color: var(--sub); font-weight: 600; padding: 4px; white-space: nowrap; }
+.horizonte tbody th { position: sticky; left: 0; z-index: 1; }
+.horizonte td { min-width: 44px; padding: 5px 4px; text-align: right; border-radius: 4px; white-space: nowrap; }
+.hz-neg { background: var(--erro); color: #fff; }
+.hz-baixo { background: #d4a72c; color: #14201b; }
+.hz-ok { background: var(--verde); color: #fff; }
+.hz-vazio { background: transparent; }
+.legenda-hz span { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .75rem; margin-right: 4px; }
+.horizonte .link { all: unset; cursor: pointer; color: var(--verde); font-weight: 700; }

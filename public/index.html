@@ -131,9 +131,10 @@
       <section id="aba-caixa" class="aba">
         <div class="segmentos" role="group" aria-label="Seções do caixa">
           <button type="button" data-sub="saldos" class="ativo">Saldos</button>
+          <button type="button" data-sub="horizonte">Horizonte</button>
           <button type="button" data-sub="projecao">Projeção</button>
           <button type="button" data-sub="parcelas">Parcelas</button>
-          <button type="button" data-sub="lancamentos">Lançamentos</button>
+          <button type="button" data-sub="lancamentos">Lançar</button>
         </div>
 
         <div id="cx-saldos" class="sub-aba ativa">
@@ -141,6 +142,13 @@
           <div id="cx-kpis" class="kpis"></div>
           <div class="card"><h2>Saldo dia a dia</h2><div id="cx-linha" class="grafico"></div></div>
           <div class="card"><h2>Como o mês se compõe</h2><table class="tabela"><tbody id="cx-tabela-mes"></tbody></table></div>
+          <div class="card tabela-rolavel">
+            <h2>Dia a dia</h2>
+            <table class="tabela compacta dia-a-dia">
+              <thead><tr><th>Dia</th><th class="num">Entradas</th><th class="num">Saídas</th><th class="num">Diários</th><th class="num">Econ.</th><th class="num">Cartão</th><th class="num">Saldo</th></tr></thead>
+              <tbody id="cx-dias"></tbody>
+            </table>
+          </div>
           <form id="form-config-caixa" class="card">
             <h2>Saldo inicial</h2>
             <div class="grade2">
@@ -149,6 +157,12 @@
             </div>
             <button class="btn btn-sec" type="submit">Salvar saldo inicial</button>
           </form>
+        </div>
+
+        <div id="cx-horizonte" class="sub-aba">
+          <p class="sub">Saldo no fim de cada dia, mês a mês. Toque num mês para ver o dia a dia.</p>
+          <p class="legenda-hz"><span class="hz-neg">negativo</span> <span class="hz-baixo">abaixo de R$ 1.000</span> <span class="hz-ok">folgado</span></p>
+          <div class="tabela-rolavel"><table class="horizonte"><thead id="cx-hz-cab"></thead><tbody id="cx-hz-corpo"></tbody></table></div>
         </div>
 
         <div id="cx-projecao" class="sub-aba">

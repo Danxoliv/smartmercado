@@ -44,6 +44,7 @@ function mostrarSub(nome) {
 function renderCaixa() {
   mostrarSub(cxSub);
   renderSaldos();
+  renderHorizonte();
   renderProjecao();
   renderParcelas();
   renderLancamentos();
@@ -70,6 +71,35 @@ function renderSaldos() {
   const dias = cxProj.dias.filter((d) => d.data.startsWith(m.mes));
   linhaSaldo($("#cx-linha"), dias.map((d) => ({ rotulo: diaMes(d.data), valor: d.saldo })), brl.format,
     `Saldo diário em ${mesNome(m.mes)}; menor saldo ${brl.format(m.saldo_minimo)} em ${diaMes(m.dia_minimo)}`);
+  const cel = (v) => h("td", { class: v ? "num" : "num zero", text: v ? brlCurto(v) : "–" });
+  $("#cx-dias").replaceChildren(...dias.map((d) => h("tr", {},
+    h("td", { text: d.data.slice(8, 10) }),
+    cel(d.entradas), cel(d.saidas), cel(d.diarios), cel(d.economias), cel(d.cartao),
+    h("td", { class: d.saldo < 0 ? "num neg" : "num", text: brlCurto(d.saldo) }),
+  )));
+}
+
+/* ---------- horizonte: saldo de cada dia, meses lado a lado ---------- */
+const LIMITE_FOLGA = 1000; // abaixo disso o saldo fica "apertado" (amarelo)
+const compacto = (v) => (Math.abs(v) >= 1000 ? `${numBr.format(Math.round(v / 100) / 10)}k` : numBr.format(Math.round(v)));
+
+function renderHorizonte() {
+  if (!cxProj) return;
+  const porMes = {};
+  for (const d of cxProj.dias) (porMes[d.data.slice(0, 7)] ??= {})[+d.data.slice(8, 10)] = d.saldo;
+  const meses = Object.keys(porMes);
+  const abrir = (mes) => { $("#cx-mes").value = mes; renderSaldos(); mostrarSub("saldos"); };
+  $("#cx-hz-cab").replaceChildren(h("tr", {}, h("th", { text: "Dia" }),
+    ...meses.map((m) => h("th", {}, h("button", { type: "button", class: "link", text: mesNome(m), onclick: () => abrir(m) })))));
+  $("#cx-hz-corpo").replaceChildren(...Array.from({ length: 31 }, (_, i) => h("tr", {},
+    h("th", { text: String(i + 1) }),
+    ...meses.map((m) => {
+      const v = porMes[m][i + 1];
+      if (v === undefined) return h("td", { class: "hz-vazio" });
+      const classe = v < 0 ? "hz-neg" : v < LIMITE_FOLGA ? "hz-baixo" : "hz-ok";
+      return h("td", { class: classe, title: `${String(i + 1).padStart(2, "0")}/${m.slice(5)}: ${brl.format(v)}`, text: compacto(v) });
+    }),
+  )));
 }
 
 /* ---------- projeção ---------- */
