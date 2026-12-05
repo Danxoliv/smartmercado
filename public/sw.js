@@ -1,5 +1,5 @@
 /* Service worker: app shell em cache para abrir offline/instalar. A API (/api) nunca é cacheada. */
-const VERSAO = "sm-v6";
+const VERSAO = "sm-v7";
 const SHELL = [
   "/",
   "/index.html",
@@ -36,14 +36,17 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(fetch(req).catch(() => caches.match("/index.html")));
     return;
   }
-  // Estáticos: responde do cache e atualiza em segundo plano.
+  // Rede primeiro também para JS/CSS: HTML novo com script antigo deixava telas recém-publicadas vazias.
+  // O cache só é usado quando não há internet.
   e.respondWith(
-    caches.open(VERSAO).then(async (cache) => {
-      const emCache = await cache.match(req);
-      const rede = fetch(req)
-        .then((resp) => { if (resp.ok) cache.put(req, resp.clone()); return resp; })
-        .catch(() => emCache);
-      return emCache || rede;
-    })
+    fetch(req)
+      .then((resp) => {
+        if (resp.ok) {
+          const copia = resp.clone();
+          caches.open(VERSAO).then((c) => c.put(req, copia));
+        }
+        return resp;
+      })
+      .catch(() => caches.match(req))
   );
 });
