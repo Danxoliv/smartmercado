@@ -64,7 +64,7 @@ function renderSaldos() {
     kpi("Pior dia", `${brl.format(m.saldo_minimo)} · ${diaMes(m.dia_minimo)}`, m.saldo_minimo < 0 ? "neg" : ""),
   );
   $("#cx-tabela-mes").replaceChildren(...[
-    ["Saldo no início", m.saldo_inicial], ["+ Entradas", m.entradas], ["− Saídas", m.saidas], ["− Diários", m.diarios],
+    ["Saldo no início", m.saldo_inicial], ["+ Entradas", m.entradas], ["− Saídas", m.saidas], ["− Diários realizados", m.diarios - m.diario_previsto], ["− Diário previsto", m.diario_previsto],
     ["− Cartão", m.cartao], ["− Economias", m.economias],
   ].map(([r, v]) => h("tr", {}, h("td", { text: r }), h("td", { class: "num", text: brl.format(v) }))));
   const dias = cxProj.dias.filter((d) => d.data.startsWith(m.mes));
@@ -115,7 +115,7 @@ function renderLancamentos() {
   ul.replaceChildren(...cxLancs.map((l) => h("li", {},
     h("div", { class: "info" },
       h("strong", { text: l.nome }),
-      h("span", { class: "sub", text: `${TIPOS_CX[l.tipo]} · ${diaMes(l.data)}/${l.data.slice(0, 4)} · ${RECORRENCIAS[l.recorrencia]}` +
+      h("span", { class: "sub", text: `${l.tipo === "diario" && l.recorrencia === "diaria" ? "Diário previsto" : TIPOS_CX[l.tipo]} · ${diaMes(l.data)}/${l.data.slice(0, 4)} · ${RECORRENCIAS[l.recorrencia]}` +
         (l.parcelas_total ? ` · ${l.parcela_atual}/${l.parcelas_total}` : "") + (l.origem === "importado" ? " · importado" : l.origem === "nota" ? " · nota" : "") }),
     ),
     h("span", { class: l.tipo === "entrada" ? "valor pos" : "valor", text: brl.format(l.valor) }),

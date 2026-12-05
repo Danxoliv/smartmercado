@@ -154,21 +154,37 @@ def _reais(c: int) -> float:
     return round(c / 100, 2)
 
 
-def projetar(lancamentos: list[dict], inicio: date, meses: int = 12, saldo_inicial: float = 0.0) -> dict:
-    """Expande recorrências e parcelas e devolve o saldo ao fim de cada dia, mais o resumo de cada mês."""
+def projetar(lancamentos: list[dict], inicio: date, meses: int = 12, saldo_inicial: float = 0.0, hoje: date | None = None) -> dict:
+    """Expande recorrências e parcelas e devolve o saldo ao fim de cada dia, mais o resumo de cada mês.
+
+    Diário "todo dia" é o DIÁRIO PREVISTO: um gasto real naquele dia o substitui e, com `hoje`, ele só vale
+    para os dias futuros (passado e hoje mostram o que foi lançado de fato).
+    """
     m_fim = inicio.month - 1 + meses
     fim = date(inicio.year + m_fim // 12, m_fim % 12 + 1, 1) - timedelta(days=1)
     por_dia: dict[date, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    previsto: dict[date, int] = defaultdict(int)
+    com_real: set[date] = set()
     for l in lancamentos:
+        estimativa = l["tipo"] == "diario" and l.get("recorrencia") == "diaria"
         for d, _ in ocorrencias(l, inicio, fim):
-            por_dia[d][l["tipo"]] += _centavos(l["valor"])
+            if estimativa:
+                previsto[d] += _centavos(l["valor"])
+            else:
+                por_dia[d][l["tipo"]] += _centavos(l["valor"])
+                if l["tipo"] == "diario":
+                    com_real.add(d)
+    previsto = {d: c for d, c in previsto.items() if d not in com_real and (hoje is None or d > hoje)}
+    for d, c in previsto.items():
+        por_dia[d]["diario"] += c
 
     saldo = _centavos(saldo_inicial)
     dias, resumo = [], {}
     d = inicio
     while d <= fim:
         mes = d.strftime("%Y-%m")
-        m = resumo.setdefault(mes, {"mes": mes, "saldo_inicial": saldo, "saldo_minimo": None, **{c: 0 for c in CAMPOS_MES.values()}})
+        m = resumo.setdefault(mes, {"mes": mes, "saldo_inicial": saldo, "saldo_minimo": None, "diario_previsto": 0, **{c: 0 for c in CAMPOS_MES.values()}})
+        m["diario_previsto"] += previsto.get(d, 0)
         for tipo, c in por_dia.get(d, {}).items():
             m[CAMPOS_MES[tipo]] += c
             saldo += c if tipo == "entrada" else -c
@@ -188,6 +204,10 @@ def projetar(lancamentos: list[dict], inicio: date, meses: int = 12, saldo_inici
         "saldo_final": _reais(saldo), "performance_total": round(sum(m["performance"] for m in saida), 2),
         "meses": saida, "dias": dias,
     }
+
+
+def _hoje() -> date:
+    return datetime.now(TZ).date()
 
 
 def resumo_parcelas(lancamentos: list[dict], hoje: date) -> list[dict]:
@@ -282,14 +302,14 @@ def projecao(inicio: date | None = None, meses: int = Query(12, ge=1, le=60), sa
     """Padrão: saldo e data da configuração; sem configuração, começa no dia 1 do mês atual com saldo 0."""
     cfg = repo.doc_get(*CONFIG) or {}
     if inicio is None:
-        inicio = date.fromisoformat(cfg["data_saldo"]) if cfg.get("data_saldo") else datetime.now(TZ).date().replace(day=1)
+        inicio = date.fromisoformat(cfg["data_saldo"]) if cfg.get("data_saldo") else _hoje().replace(day=1)
     saldo = saldo_inicial if saldo_inicial is not None else cfg.get("saldo_inicial", 0.0)
-    return projetar(_lancamentos(repo), inicio, meses, saldo)
+    return projetar(_lancamentos(repo), inicio, meses, saldo, hoje=_hoje())
 
 
 @router.get("/parcelas")
 def parcelas(repo: Repositorio = Depends(get_repo)):
-    return {"parcelas": resumo_parcelas(_lancamentos(repo), datetime.now(TZ).date())}
+    return {"parcelas": resumo_parcelas(_lancamentos(repo), _hoje())}
 
 
 @router.get("/sugestao/{chave}")

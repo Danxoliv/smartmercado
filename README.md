@@ -140,6 +140,7 @@ nome (`SUCO ... LARANJA` → Bebidas). As abreviações de NFC-e estão incluíd
 
 Aba **Caixa**: *Saldos* (mês a mês, com o pior dia), *Projeção* (12 meses, em SVG), *Parcelas* e *Lançamentos*. Regras:
 
+- **diário previsto:** um lançamento diário com repetição "todo dia" é só estimativa: vale para os dias depois de hoje, e um diário real naquele dia o substitui;
 - `performance = entradas − saídas − diários − economias − cartão`; `custo de vida = saídas + diários + cartão`;
 - `saldo do dia = saldo anterior + entradas − (saídas + diários + economias + cartão)`, em centavos inteiros;
 - recorrência `unica | diaria | semanal | mensal | anual` (dia 31 vira o último dia do mês); parcelado é **um plano mensal**

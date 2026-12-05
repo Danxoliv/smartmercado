@@ -206,7 +206,8 @@ def test_lancamento_manual_repetido_nao_colide_mas_importado_e_idempotente(clien
     assert a == b and sum(1 for d in repo.colecoes["lancamentos"].values() if d["origem"] == "importado") == 1
 
 
-def test_projecao_pela_api_com_dados_do_relatorio(client):
+def test_projecao_pela_api_com_dados_do_relatorio(client, monkeypatch):
+    monkeypatch.setattr(caixa, "_hoje", lambda: date(2026, 9, 30))  # antes do início: o diário previsto vale para todos os dias
     for l in REL["lancamentos"]:
         assert client.post("/api/caixa/lancamentos", json=l).status_code == 201
     assert client.put("/api/caixa/config", json={"saldo_inicial": REL["saldo_inicial"], "data_saldo": REL["inicio"]}).status_code == 200
@@ -242,3 +243,33 @@ def test_parcelas_pela_api(client):
     client.post("/api/caixa/lancamentos", json={"tipo": "cartao", "nome": "TV", "valor": 100, "data": "2020-01-10", "parcelas_total": 12})
     p = client.get("/api/caixa/parcelas").json()["parcelas"]
     assert p[0]["restantes"] == 0 and p[0]["termina_em"] == "2020-12-10" and p[0]["total_restante"] == 0
+
+
+# ------------------------------------------------------------- diário previsto
+
+def _diario():
+    return [lanc(tipo="diario", nome="Previsto", valor=30, data=date(2026, 11, 1), recorrencia="diaria"),
+            lanc(tipo="diario", nome="Mercado", valor=100, data=date(2026, 11, 10)),
+            lanc(tipo="diario", nome="Padaria", valor=8, data=date(2026, 11, 3))]
+
+
+def test_gasto_real_substitui_o_diario_previsto_do_dia():
+    p = caixa.projetar(_diario(), date(2026, 11, 1), meses=1)
+    m = p["meses"][0]
+    assert m["diarios"] == 28 * 30 + 100 + 8 and m["diario_previsto"] == 28 * 30   # dias 3 e 10 não somam a estimativa
+    assert m["performance"] == -m["diarios"] and m["custo_vida"] == m["diarios"]
+
+
+def test_previsto_so_vale_depois_de_hoje():
+    m = caixa.projetar(_diario(), date(2026, 11, 1), meses=1, hoje=date(2026, 11, 5))["meses"][0]
+    assert m["diario_previsto"] == 24 * 30                                          # dias 6 a 30, menos o 10
+    assert m["diarios"] - m["diario_previsto"] == 108                               # realizado
+    d = {x["data"]: x["saldo"] for x in caixa.projetar(_diario(), date(2026, 11, 1), meses=1, hoje=date(2026, 11, 5))["dias"]}
+    assert d["2026-11-05"] == -8 and d["2026-11-06"] == -38
+
+
+def test_rota_usa_a_data_de_hoje(client, monkeypatch):
+    monkeypatch.setattr(caixa, "_hoje", lambda: date(2026, 11, 29))
+    client.post("/api/caixa/lancamentos", json={"tipo": "diario", "nome": "Previsto", "valor": 30, "data": "2026-11-01", "recorrencia": "diaria"})
+    m = client.get("/api/caixa/projecao?inicio=2026-11-01&meses=1&saldo_inicial=0").json()["meses"][0]
+    assert m["diarios"] == 30 and m["diario_previsto"] == 30                        # só o dia 30 ainda é futuro
