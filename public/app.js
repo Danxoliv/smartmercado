@@ -398,21 +398,21 @@ function itensMudaram() {
 
 function removerItem(idx) {
   const daNota = nota;
+  const pago = $("#rev-total").value; // o valor pago pode não ser a soma dos itens: desfazer devolve o original
   const [item] = nota.itens.splice(idx, 1);
   renderItens();
   itensMudaram();
   toast("Item removido.", false, () => {
     if (nota !== daNota) return;
     nota.itens.splice(idx, 0, item);
+    $("#rev-total").value = pago;
     renderItens();
-    itensMudaram();
   });
 }
 
 function adicionarItem() {
   nota.itens.push({ nome: "", qtd: 1, unidade: "UN", preco_unit: 0, preco_total: 0, categoria: "Outros" });
-  renderItens();
-  itensMudaram();
+  renderItens(); // item zerado não mexe no valor pago
   $("#rev-itens").lastElementChild.querySelector("input").focus();
 }
 
@@ -630,6 +630,7 @@ const ocultas = new Set(); // escondidas das listas enquanto a exclusão não te
 let pendente = null;
 
 function recarregarAba() {
+  if ($("#app").hidden) return; // sem PIN, cada chamada contaria como tentativa errada
   if ($("#aba-painel").classList.contains("ativa")) carregarPainel();
   if ($("#aba-dados").classList.contains("ativa")) carregarDados();
 }
