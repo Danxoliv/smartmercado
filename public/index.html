@@ -17,7 +17,6 @@
   <script src="/vendor/html5-qrcode.min.js" defer></script>
   <script src="/app.js" defer></script>
   <script src="/graficos.js" defer></script>
-  <script src="/caixa.js" defer></script>
 </head>
 <body>
   <!-- PIN -->
@@ -127,94 +126,6 @@
         <button id="btn-csv-tudo" class="btn btn-sec" type="button">Exportar tudo (CSV)</button>
       </section>
 
-      <!-- CAIXA: saldos, projeção, parcelas e lançamentos -->
-      <section id="aba-caixa" class="aba">
-        <div class="segmentos" role="group" aria-label="Seções do caixa">
-          <button type="button" data-sub="saldos" class="ativo">Saldos</button>
-          <button type="button" data-sub="horizonte">Horizonte</button>
-          <button type="button" data-sub="projecao">Projeção</button>
-          <button type="button" data-sub="parcelas">Parcelas</button>
-          <button type="button" data-sub="lancamentos">Lançar</button>
-        </div>
-
-        <div id="cx-saldos" class="sub-aba ativa">
-          <div class="linha-form"><label class="sr" for="cx-mes">Mês</label><select id="cx-mes"></select></div>
-          <div id="cx-kpis" class="kpis"></div>
-          <div class="card"><h2>Saldo dia a dia</h2><div id="cx-linha" class="grafico"></div></div>
-          <div class="card"><h2>Como o mês se compõe</h2><table class="tabela"><tbody id="cx-tabela-mes"></tbody></table></div>
-          <div class="card tabela-rolavel">
-            <h2>Dia a dia</h2>
-            <table class="tabela compacta dia-a-dia">
-              <thead><tr><th>Dia</th><th class="num">Entradas</th><th class="num">Saídas</th><th class="num">Diários</th><th class="num">Econ.</th><th class="num">Cartão</th><th class="num">Saldo</th></tr></thead>
-              <tbody id="cx-dias"></tbody>
-            </table>
-          </div>
-          <form id="form-config-caixa" class="card">
-            <h2>Saldo inicial</h2>
-            <div class="grade2">
-              <div class="campo"><label for="cx-saldo">Saldo (R$)</label><input id="cx-saldo" type="number" step="0.01" required></div>
-              <div class="campo"><label for="cx-data-saldo">Em</label><input id="cx-data-saldo" type="date" required></div>
-            </div>
-            <button class="btn btn-sec" type="submit">Salvar saldo inicial</button>
-          </form>
-        </div>
-
-        <div id="cx-horizonte" class="sub-aba">
-          <p class="sub">Saldo no fim de cada dia, mês a mês. Toque num mês para ver o dia a dia.</p>
-          <p class="legenda-hz"><span class="hz-neg">negativo</span> <span class="hz-baixo">abaixo de R$ 1.000</span> <span class="hz-ok">folgado</span></p>
-          <div class="tabela-rolavel"><table class="horizonte"><thead id="cx-hz-cab"></thead><tbody id="cx-hz-corpo"></tbody></table></div>
-        </div>
-
-        <div id="cx-projecao" class="sub-aba">
-          <p id="cx-resumo-12" class="sub"></p>
-          <div class="card"><h2>Sobra ou falta por mês</h2><div id="cx-barras" class="grafico"></div></div>
-          <div class="card"><h2>Saldo em 12 meses</h2><div id="cx-linha-12" class="grafico"></div></div>
-          <div class="card tabela-rolavel">
-            <table class="tabela compacta">
-              <thead><tr><th>Mês</th><th class="num">Entradas</th><th class="num">Custo vida</th><th class="num">Sobra</th><th class="num">Saldo</th></tr></thead>
-              <tbody id="cx-tabela-12"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <div id="cx-parcelas" class="sub-aba">
-          <p id="cx-parcelas-total" class="sub"></p>
-          <ul id="cx-parcelas-lista" class="barras card"></ul>
-        </div>
-
-        <div id="cx-lancamentos" class="sub-aba">
-          <form id="form-lanc" class="card">
-            <h2>Novo lançamento</h2>
-            <p class="sub">Diário com "Todo dia" é o diário previsto: vale para os próximos dias e um gasto real no dia o substitui.</p>
-            <div class="grade2">
-              <div class="campo"><label for="l-tipo">Tipo</label>
-                <select id="l-tipo" name="tipo"><option value="entrada">Entrada</option><option value="saida">Saída</option><option value="diario" selected>Diário</option><option value="economia">Economia</option><option value="cartao">Cartão</option></select></div>
-              <div class="campo"><label for="l-valor">Valor (R$)</label><input id="l-valor" name="valor" type="number" inputmode="decimal" step="0.01" min="0.01" required></div>
-            </div>
-            <div class="campo"><label for="l-nome">Nome</label><input id="l-nome" name="nome" type="text" maxlength="120" required></div>
-            <div class="grade2">
-              <div class="campo"><label for="l-data">Data (1ª ocorrência)</label><input id="l-data" name="data" type="date" required></div>
-              <div class="campo"><label for="l-rec">Repete</label>
-                <select id="l-rec" name="recorrencia"><option value="unica">Única</option><option value="mensal">Todo mês</option><option value="diaria">Todo dia</option><option value="semanal">Toda semana</option><option value="anual">Todo ano</option></select></div>
-            </div>
-            <div class="grade2">
-              <div class="campo"><label for="l-pt">Parcelas (total)</label><input id="l-pt" name="parcelas_total" type="number" inputmode="numeric" min="1" max="600"></div>
-              <div class="campo"><label for="l-pa">Parcela desta data</label><input id="l-pa" name="parcela_atual" type="number" inputmode="numeric" min="1" max="600"></div>
-            </div>
-            <button id="btn-lanc" class="btn" type="submit">Adicionar</button>
-            <button id="btn-lanc-cancelar" class="btn btn-sec" type="button" hidden>Cancelar edição</button>
-          </form>
-          <div class="card"><h2>Lançamentos</h2><ul id="cx-lista" class="lista"></ul></div>
-          <div class="card">
-            <h2>Importar lançamentos</h2>
-            <p class="sub">Arquivo JSON ou CSV. Importar de novo não duplica nada.</p>
-            <label class="campo-check"><input id="cx-sincronizar" type="checkbox"> Remover os lançamentos importados que não estão no arquivo</label>
-            <label class="btn btn-sec" for="cx-importar">Escolher arquivo</label>
-            <input id="cx-importar" type="file" accept=".json,.csv,application/json,text/csv" hidden>
-          </div>
-        </div>
-      </section>
-
       <!-- DADOS: tabela de consulta das compras salvas -->
       <section id="aba-dados" class="aba">
         <div class="linha-form">
@@ -250,20 +161,9 @@
     <nav class="nav" aria-label="Navegação">
       <button type="button" data-aba="escanear" class="ativo">Scanner</button>
       <button type="button" data-aba="painel">Início</button>
-      <button type="button" data-aba="caixa">Caixa</button>
       <button type="button" data-aba="dados">Dados</button>
       <button type="button" data-aba="comparar">Comparar</button>
     </nav>
-  </div>
-
-  <div id="sugestao" class="modal" role="dialog" aria-modal="true" aria-labelledby="sug-titulo" hidden>
-    <div class="modal-corpo">
-      <h2 id="sug-titulo">Lançar no caixa?</h2>
-      <p id="sug-texto"></p>
-      <button id="sug-diario" class="btn" type="button">Diário</button>
-      <button id="sug-cartao" class="btn btn-sec" type="button">Cartão</button>
-      <button id="sug-pular" class="btn btn-sec" type="button">Pular</button>
-    </div>
   </div>
 
   <div id="carregando" class="carregando" hidden>

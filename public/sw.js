@@ -1,11 +1,10 @@
 /* Service worker: app shell em cache para abrir offline/instalar. A API (/api) nunca é cacheada. */
-const VERSAO = "sm-v7";
+const VERSAO = "sm-v8";
 const SHELL = [
   "/",
   "/index.html",
   "/app.js",
   "/graficos.js",
-  "/caixa.js",
   "/styles.css",
   "/manifest.webmanifest",
   "/vendor/html5-qrcode.min.js",

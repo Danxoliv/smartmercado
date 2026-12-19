@@ -5,7 +5,7 @@ from pathlib import Path
 
 PUBLIC = Path(__file__).resolve().parent.parent / "public"
 HTML = (PUBLIC / "index.html").read_text(encoding="utf-8")
-JS = {n: (PUBLIC / n).read_text(encoding="utf-8") for n in ("app.js", "graficos.js", "caixa.js", "sw.js")}  # sem vendor/
+JS = {n: (PUBLIC / n).read_text(encoding="utf-8") for n in ("app.js", "graficos.js", "sw.js")}  # sem vendor/
 
 
 def test_sem_innerhtml_nem_escrita_perigosa():
@@ -24,19 +24,16 @@ def test_html_compativel_com_a_csp_self():
 
 def test_ids_usados_no_js_existem_no_html():
     ids = set(re.findall(r'\bid="([\w-]+)"', HTML))
-    usados = set()
-    for nome in ("app.js", "caixa.js"):
-        usados |= set(re.findall(r'\$\("#([\w-]+)"\)', JS[nome]))
+    usados = set(re.findall(r'\$\("#([\w-]+)"\)', JS["app.js"]))
     assert usados - ids == set()
 
 
-def test_abas_e_subabas_tem_secao():
+def test_abas_tem_secao():
     ids = set(re.findall(r'\bid="([\w-]+)"', HTML))
     for aba in re.findall(r'data-aba="(\w+)"', HTML):
         assert f"aba-{aba}" in ids
-    for sub in re.findall(r'data-sub="(\w+)"', HTML):
-        assert f"cx-{sub}" in ids
-    assert {"aba-caixa", "aba-dados", "aba-painel", "aba-escanear", "aba-comparar", "aba-revisao"} <= ids
+    assert "caixa" not in HTML.lower()   # o app é só de compras: o caixa pessoal foi removido
+    assert {"aba-dados", "aba-painel", "aba-escanear", "aba-comparar", "aba-revisao"} <= ids
 
 
 def test_scripts_e_service_worker_apontam_para_arquivos_que_existem():
@@ -45,13 +42,13 @@ def test_scripts_e_service_worker_apontam_para_arquivos_que_existem():
     shell = re.search(r"const SHELL = \[(.*?)\]", JS["sw.js"], re.S).group(1)
     for caminho in re.findall(r'"/([^"]*)"', shell):
         assert caminho == "" or (PUBLIC / caminho).exists(), caminho
-    for novo in ("graficos.js", "caixa.js"):
+    for novo in ("graficos.js",):
         assert f'"/{novo}"' in shell and f'src="/{novo}"' in HTML
 
 
 def test_funcoes_dos_arquivos_novos_usadas_pelo_app():
-    assert "carregarCaixa()" in JS["app.js"] and "sugerirLancamento(" in JS["app.js"] and "rosca(" in JS["app.js"]
-    assert "function carregarCaixa" in JS["caixa.js"] and "function rosca" in JS["graficos.js"]
+    assert "rosca(" in JS["app.js"] and "function rosca" in JS["graficos.js"]
+    assert not (PUBLIC / "caixa.js").exists()
 
 
 def test_csv_tem_categoria_e_estabelecimento(client):

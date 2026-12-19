@@ -137,7 +137,7 @@ async function entrar(pin) {
 }
 
 /* ---------- abas ---------- */
-const TITULOS = { escanear: "Scanner", revisao: "Revisar compra", painel: "Início", caixa: "Caixa", dados: "Compras salvas", comparar: "Comparar preços" };
+const TITULOS = { escanear: "Scanner", revisao: "Revisar compra", painel: "Início", dados: "Compras salvas", comparar: "Comparar preços" };
 
 function mostrarAba(nome) {
   if (nome !== "escanear") pararScanner();
@@ -148,7 +148,6 @@ function mostrarAba(nome) {
   window.scrollTo(0, 0);
   if (nome === "painel") carregarPainel();
   if (nome === "dados") carregarDados();
-  if (nome === "caixa") carregarCaixa();
 }
 
 /* ---------- leitura por QR Code ---------- */
@@ -421,7 +420,6 @@ function salvar() {
     if (!ok) return;
     toast(alterando ? "Compra atualizada!" : "Compra salva!");
     fecharRevisao(alterando ? "dados" : "painel");
-    if (novoId) sugerirLancamento(novoId); // oferece lançar no caixa (diário ou cartão)
   });
 }
 

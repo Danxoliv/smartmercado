@@ -19,14 +19,11 @@ smartmercado/
   categorias.py         palavras-chave por categoria, tipos de estabelecimento e padrão por tipo
   cnpj.py               BrasilAPI: CNPJ -> CNAE -> tipo de loja, com cache em `cnpjs`
   classificar.py        camadas de categoria: correção > palavras > padrão do tipo > Gemini em lote
-  caixa.py              lançamentos, projeção de saldo por dia, parcelas, rotas /api/caixa/*
-  importar.py           importação idempotente de lançamentos (JSON/CSV) + CLI
   models.py             validação Pydantic do corpo das requisições
   db.py                 Firestore (Protocol Repositorio; ID da nota = chave de acesso)
   relatorios.py         painel, comparador e CSV
-public/                 frontend (CDN do Vercel): app.js, caixa.js, graficos.js (SVG próprio), styles.css
+public/                 frontend (CDN do Vercel): app.js, graficos.js (SVG próprio), styles.css
 tests/                  pytest; dev_memoria.py = servidor de demonstração com banco em memória
-dados/                  dados pessoais de partida (fora do git e do deploy)
 vercel.json             região gru1, maxDuration, cabeçalhos de segurança
 ```
 
@@ -49,13 +46,6 @@ Todas as rotas exigem o cabeçalho `X-App-Pin` (com o PIN errado: 401; depois de
 | GET | `/api/comparativo?mes=AAAA-MM` | dashboard comparativo: 6 meses até o mês, variação vs. mês anterior, ticket médio e categorias do mês vs. anterior |
 | GET | `/api/comparar?q=texto` | produtos agrupados por EAN (ou nome normalizado), preço por mercado e histórico |
 | GET | `/api/export.csv[?mes=AAAA-MM]` | CSV (`;`, decimal com vírgula, UTF-8 com BOM) com `estabelecimento`, `tipo_estabelecimento` e `categoria` |
-| GET/POST | `/api/caixa/lancamentos` | lista / cria lançamento (entrada, saida, diario, economia, cartao) |
-| PUT/DELETE | `/api/caixa/lancamentos/{id}` | altera / exclui |
-| GET | `/api/caixa/projecao[?inicio=&meses=12&saldo_inicial=]` | saldo por dia e resumo mensal (performance, custo de vida, pior dia) |
-| GET | `/api/caixa/parcelas` | planos de parcelas: quanto falta, quando termina |
-| GET/PUT | `/api/caixa/config` | saldo inicial e a data dele |
-| GET | `/api/caixa/sugestao/{chave}` | lançamento sugerido (diário) para uma nota salva |
-| POST | `/api/caixa/importar[?simular=&sincronizar=]` | importa JSON/CSV (idempotente) |
 
 A extração devolve também `soma_itens`, `diferenca` e `soma_confere` (soma dos itens − descontos ≈ valor a pagar, tolerância de R$ 0,05).
 
@@ -89,10 +79,8 @@ itens: [{nome, codigo, ean, qtd, unidade, preco_unit, preco_total, categoria}]
 | Coleção | O que guarda |
 |---|---|
 | `notas` | uma compra por documento (formato acima) |
-| `lancamentos` | caixa: `tipo, nome, valor, data (texto AAAA-MM-DD), recorrencia, parcela_atual, parcelas_total, grupo_parcela, tag, origem (manual\|importado\|nota), chave_nota`. Nota lançada tem id `nota-<chave>` |
 | `correcoes` | categoria que você escolheu na revisão (id `ean:<ean>` ou `nome:<nome normalizado>`) |
 | `cnpjs` | cache da BrasilAPI por CNPJ (`cnae_fiscal`, `tipo`) |
-| `config` | documento `caixa`: saldo inicial e a data dele |
 
 Sem índice composto: as consultas só filtram por `data` nas notas; o resto é lido inteiro (uso pessoal).
 
@@ -136,38 +124,6 @@ nome (`SUCO ... LARANJA` → Bebidas). As abreviações de NFC-e estão incluíd
 `PAPEL HIG`, `CERV`, `QJO`, `MUSS`, `CR DENT`, `AMAC`, `LT COND` e outras. Para ajustar, edite
 `smartmercado/categorias.py`. A categoria também pode ser trocada na tela de revisão.
 
-## Caixa mensal
-
-Aba **Caixa**: *Saldos* (mês a mês, com o pior dia), *Projeção* (12 meses, em SVG), *Parcelas* e *Lançamentos*. Regras:
-
-- **diário previsto:** um lançamento diário com repetição "todo dia" é só estimativa: vale para os dias depois de hoje, e um diário real naquele dia o substitui;
-- `performance = entradas − saídas − diários − economias − cartão`; `custo de vida = saídas + diários + cartão`;
-- `saldo do dia = saldo anterior + entradas − (saídas + diários + economias + cartão)`, em centavos inteiros;
-- recorrência `unica | diaria | semanal | mensal | anual` (dia 31 vira o último dia do mês); parcelado é **um plano mensal**
-  (`parcela_atual`/`parcelas_total`), então a parcela do carro em 44x é um só lançamento até 05/2030;
-- ao salvar uma nota, o app oferece lançá-la no caixa como Diário ou Cartão (`chave_nota`, um lançamento por nota).
-
-O saldo inicial e a data dele ficam em *Saldos → Saldo inicial* (ou `PUT /api/caixa/config`).
-
-### Importar lançamentos (repetível)
-
-Você pode importar de qualquer app ou planilha que exporte (ou que você monte) um **JSON ou CSV**, quantas vezes quiser. Não há login automático em nenhum site:
-
-```bash
-python -m smartmercado.importar dados/lancamentos_iniciais.json --simular        # só mostra o que aconteceria
-python -m smartmercado.importar dados/lancamentos_iniciais.json                  # importa
-python -m smartmercado.importar arquivo-novo.csv --sincronizar            # também remove os "importado" que sumiram do arquivo
-```
-
-Ou pela aba *Lançamentos → Importar*, ou `POST /api/caixa/importar`. O ID vem de tipo + nome + data + valor + parcela, então reimportar
-o mesmo arquivo dá "iguais" e não duplica. Se uma linha tiver erro, nada é gravado. Lançamentos manuais ou de nota nunca são removidos.
-
-- JSON: lista, ou `{"config": {"saldo_inicial": 500.0, "data_saldo": "2026-10-01"}, "lancamentos": [...]}`;
-- CSV (`;` ou `,`): `tipo;nome;valor;data;recorrencia;parcela_atual;parcelas_total;grupo_parcela;tag`, valor `1.234,56` ou `1234.56`,
-  data `AAAA-MM-DD` ou `DD/MM/AAAA`.
-
-`dados/lancamentos_iniciais.json` (opcional) guarda os seus dados de partida. A pasta `dados/` **não** vai para o git nem para o Vercel.
-
 ## Rodar localmente
 
 ```bash
@@ -184,7 +140,7 @@ no `.env` em vez de colar o JSON. A câmera funciona em `localhost`. Para testar
 ### Ver o app sem tocar no Firestore
 
 ```bash
-python -m uvicorn tests.dev_memoria:app --port 8002      # PIN 246813; 3 notas de exemplo + lançamentos fictícios do caixa
+python -m uvicorn tests.dev_memoria:app --port 8002      # PIN 246813; 3 notas de exemplo
 ```
 
 ### Testes
@@ -266,4 +222,4 @@ e a SEFAZ e o Gemini são simulados.
   (`brasilapi.com.br`, sem redirecionamento, resposta limitada a 1 MB, prazo de 4 s) e Gemini. O CNPJ entra no caminho só como dígitos.
 - XML enviado por você: sem `DOCTYPE`/`ENTITY`, UTF-8, até 2 MB. Importação de lançamentos: até 1 MB e 5000 linhas.
 - A CSP continua `script-src 'self'`: gráficos em SVG próprio, sem biblioteca nem CDN de script. O Google Fonts só libera estilo e fonte.
-- `dados/` (seus lançamentos) e `.claude/` ficam fora do git. Os fixtures de caixa dos testes (`tests/fixtures/caixa_exemplo.json`) são dados fictícios.
+- `.claude/` fica fora do git.

@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Query, Req
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import caixa, classificar, gemini, importar, nfce, nfe_xml, relatorios
+from . import classificar, gemini, nfce, nfe_xml, relatorios
 from .auth import exigir_pin
 from .categorias import CATEGORIAS
 from .db import ErroConfiguracao, NotaDuplicada, Repositorio, get_repo
@@ -208,8 +208,6 @@ def exportar(mes: str | None = None, repo: Repositorio = Depends(get_repo)):
     )
 
 
-api.include_router(importar.router)
-api.include_router(caixa.router)  # /api/caixa/*, mesma proteção por PIN
 app.include_router(api)
 
 # Em desenvolvimento local o FastAPI também serve o frontend; no Vercel quem serve é a CDN.
