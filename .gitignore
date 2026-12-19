@@ -32,3 +32,6 @@ nfce-scanner-integracao.zip
 
 # dados pessoais de caixa (nao versionar)
 dados/
+
+# Impeccable: consentimento local
+.impeccable/config.local.json
