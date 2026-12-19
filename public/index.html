@@ -4,8 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>SmartMercado</title>
-  <meta name="description" content="Controle pessoal de compras de supermercado com NFC-e de Goiás">
-  <meta name="theme-color" content="#00875a">
+  <meta name="description" content="Controle de compras de supermercado a partir da nota fiscal">
+  <meta name="theme-color" content="#f6f1e7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1713" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -19,6 +21,25 @@
   <script src="/graficos.js" defer></script>
 </head>
 <body>
+  <!-- Ícones próprios (traço 1.8, 24x24), usados com <svg><use href="#i-..."></svg> -->
+  <svg width="0" height="0" class="sprite" aria-hidden="true">
+    <symbol id="i-inicio" viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-compras" viewBox="0 0 24 24"><path d="M6 3.5h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4z"/><path d="M9 8.5h6M9 12h6M9 15.5h3.5"/></symbol>
+    <symbol id="i-qr" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 8h3v3H8zM13 13h3v3h-3zM13 8h3M8 13v3"/></symbol>
+    <symbol id="i-comparar" viewBox="0 0 24 24"><path d="M12 4v16M8 20h8M5 7h14"/><path d="m5 7-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/></symbol>
+    <symbol id="i-ajustes" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8a1 1 0 0 1 1-1h3l1.5-2h5L16 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+    <symbol id="i-arquivo" viewBox="0 0 24 24"><path d="M14 3.5H7a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-12z"/><path d="M14 3.5v4h4M9.5 13l-1.5 1.5 1.5 1.5M14.5 13l1.5 1.5-1.5 1.5"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+    <symbol id="i-carrinho" viewBox="0 0 24 24"><path d="M3 4h2l2.2 10.5a1 1 0 0 0 1 .8h8.6a1 1 0 0 0 1-.8L20 8H6"/><circle cx="9" cy="19" r="1.3"/><circle cx="17" cy="19" r="1.3"/></symbol>
+    <symbol id="i-lixo" viewBox="0 0 24 24"><path d="M4.5 7h15M10 7V4.5h4V7M6.5 7l.8 12a1 1 0 0 0 1 1h7.4a1 1 0 0 0 1-1l.8-12M10 11v5M14 11v5"/></symbol>
+    <symbol id="i-sobe" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-desce" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+    <symbol id="i-baixar" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-sair" viewBox="0 0 24 24"><path d="M14 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 8l-4 4 4 4M6 12h10"/></symbol>
+    <symbol id="i-seta" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  </svg>
+
   <!-- PIN -->
   <section id="tela-pin" class="tela-pin" hidden>
     <img src="/icons/icon-192.png" alt="" width="72" height="72">
@@ -33,15 +54,68 @@
 
   <div id="app" hidden>
     <header class="topo">
-      <h1 id="titulo">Scanner</h1>
-      <button id="btn-sair" class="btn-icone" type="button" aria-label="Sair">Sair</button>
+      <h1 id="titulo">Início</h1>
     </header>
 
     <main>
-      <!-- ESCANEAR -->
-      <section id="aba-escanear" class="aba ativa">
+      <!-- INÍCIO -->
+      <section id="aba-painel" class="aba ativa">
+        <div class="col-a">
+          <div class="campo campo-mes">
+            <label for="mes">Mês</label>
+            <input id="mes" type="month">
+          </div>
+          <div class="card destaque">
+            <span class="destaque-rotulo">Gasto no mês</span>
+            <strong id="p-total" class="valor-grande">—</strong>
+            <span id="p-qtd" class="destaque-sub"></span>
+            <span id="p-var" class="pill" hidden><svg class="ic" aria-hidden="true"><use id="p-var-ic" href="#i-sobe"/></svg><span id="p-var-txt"></span></span>
+          </div>
+
+          <nav class="atalhos" aria-label="Atalhos">
+            <button id="at-qr" class="atalho" type="button"><span class="atalho-ic"><svg class="ic" aria-hidden="true"><use href="#i-qr"/></svg></span>QR Code</button>
+            <label class="atalho" for="foto"><span class="atalho-ic"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg></span>Foto</label>
+            <label class="atalho" for="xml"><span class="atalho-ic"><svg class="ic" aria-hidden="true"><use href="#i-arquivo"/></svg></span>XML</label>
+            <button class="atalho" type="button" data-ir="comparar"><span class="atalho-ic"><svg class="ic" aria-hidden="true"><use href="#i-comparar"/></svg></span>Comparar</button>
+          </nav>
+
+          <div id="p-vazio" class="card vazio-card" hidden>
+            <h2 id="p-vazio-titulo">Nenhuma compra neste mês</h2>
+            <p class="sub">Leia o QR Code de um cupom para começar. Os gastos aparecem aqui por categoria e por mercado.</p>
+            <button class="btn" type="button" data-ir="escanear">Ler nota</button>
+            <button id="p-vazio-ultimo" class="btn btn-sec" type="button" hidden></button>
+          </div>
+
+          <div id="p-recentes" class="card">
+            <div class="card-cab">
+              <h2>Compras recentes</h2>
+              <button id="btn-ver-todas" class="link-cab" type="button">Ver todas<svg class="ic" aria-hidden="true"><use href="#i-seta"/></svg></button>
+            </div>
+            <ul id="p-compras" class="lista"></ul>
+          </div>
+        </div>
+
+        <div id="p-analise" class="col-b">
+          <div class="card so-cheio">
+            <h2>Para onde foi</h2>
+            <div class="categorias">
+              <div id="p-donut" class="donut"></div>
+              <ul id="p-cat" class="legenda"></ul>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Últimos 6 meses</h2>
+            <p class="sub">Toque num mês para ver os gastos dele.</p>
+            <div id="p-evol" class="evol"></div>
+          </div>
+          <div class="card so-cheio"><h2>Por mercado</h2><ul id="p-mercado" class="barras"></ul></div>
+        </div>
+      </section>
+
+      <!-- LER NOTA -->
+      <section id="aba-escanear" class="aba">
         <div class="card">
-          <h2>QR Code da NFC-e</h2>
+          <h2 class="com-ic"><svg class="ic" aria-hidden="true"><use href="#i-qr"/></svg>QR Code da NFC-e</h2>
           <p class="sub">Aponte a câmera para o QR Code no rodapé do cupom, a uns 15 cm e com boa luz.</p>
           <div id="leitor" class="leitor" hidden></div>
           <button id="btn-scan" class="btn" type="button">Abrir câmera</button>
@@ -52,22 +126,23 @@
         </div>
 
         <div class="card">
-          <h2>Foto do cupom</h2>
+          <h2 class="com-ic"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg>Foto do cupom</h2>
           <p class="sub">Use quando o QR Code não funcionar. A foto é comprimida antes do envio.</p>
           <label class="btn btn-sec" for="foto">Tirar / escolher foto</label>
           <input id="foto" type="file" accept="image/*" capture="environment" hidden>
         </div>
 
         <div class="card">
-          <h2>XML da nota</h2>
+          <h2 class="com-ic"><svg class="ic" aria-hidden="true"><use href="#i-arquivo"/></svg>XML da nota</h2>
           <p class="sub">NF-e ou NFC-e de qualquer loja, baixada do portal (arquivo .xml).</p>
           <label class="btn btn-sec" for="xml">Escolher XML</label>
           <input id="xml" type="file" accept=".xml,text/xml,application/xml" hidden>
         </div>
 
         <details class="card">
-          <summary>Colar link da NFC-e</summary>
+          <summary class="com-ic"><svg class="ic" aria-hidden="true"><use href="#i-link"/></svg>Colar link da NFC-e</summary>
           <form id="form-link" class="linha-form">
+            <label class="sr" for="link">Link da NFC-e</label>
             <input id="link" type="url" inputmode="url" placeholder="https://nfeweb.sefaz.go.gov.br/..." required>
             <button class="btn" type="submit">Ler</button>
           </form>
@@ -105,46 +180,21 @@
         </div>
       </section>
 
-      <!-- PAINEL -->
-      <section id="aba-painel" class="aba">
-        <div class="linha-form">
-          <label class="sr" for="mes">Mês</label>
-          <input id="mes" type="month">
-          <button id="btn-csv-mes" class="btn btn-sec" type="button">CSV do mês</button>
-        </div>
-        <div class="card destaque">
-          <span class="sub">Gasto no mês</span>
-          <strong id="p-total" class="valor-grande">—</strong>
-          <span id="p-qtd" class="sub"></span>
-          <span id="p-var" class="pill" hidden></span>
-        </div>
-        <div class="card"><h2>Evolução (6 meses)</h2><div id="p-evol" class="evol"></div></div>
-        <div class="card"><h2>Categorias: mês vs. anterior</h2><ul id="p-comp" class="barras"></ul></div>
-        <div class="card"><h2>Por categoria</h2><div id="p-donut" class="donut"></div><ul id="p-cat" class="legenda"></ul></div>
-        <div class="card"><h2>Por mercado</h2><ul id="p-mercado" class="barras"></ul></div>
-        <div class="card"><h2>Compras</h2><ul id="p-compras" class="lista"></ul></div>
-        <button id="btn-csv-tudo" class="btn btn-sec" type="button">Exportar tudo (CSV)</button>
-      </section>
-
-      <!-- DADOS: tabela de consulta das compras salvas -->
+      <!-- COMPRAS: tabela de consulta das compras salvas -->
       <section id="aba-dados" class="aba">
-        <div class="linha-form">
-          <label class="sr" for="dmes">Mês</label>
-          <input id="dmes" type="month">
-          <label class="sr" for="dfiltro">Filtrar</label>
-          <input id="dfiltro" type="search" placeholder="Filtrar produto ou estabelecimento">
-        </div>
-        <div class="linha-form">
-          <label class="sr" for="dcat">Categoria</label>
-          <select id="dcat"><option value="">Todas as categorias</option></select>
+        <div class="filtros">
+          <div class="campo"><label for="dmes">Mês (vazio = todos)</label><input id="dmes" type="month"></div>
+          <div class="campo"><label for="dcat">Categoria</label><select id="dcat"><option value="">Todas as categorias</option></select></div>
+          <div class="campo filtro-texto"><label for="dfiltro">Produto ou estabelecimento</label><input id="dfiltro" type="search" placeholder="Ex.: arroz, Mercadinho"></div>
         </div>
         <p id="d-resumo" class="sub"></p>
-        <div class="tabela-rolavel">
+        <div class="card tabela-rolavel">
           <table class="tabela">
             <thead><tr><th>Produto</th><th class="num">Qtd</th><th class="num">Unit.</th><th class="num">Total</th></tr></thead>
             <tbody id="d-corpo"></tbody>
           </table>
         </div>
+        <button id="btn-csv-mes" class="btn btn-sec" type="button"><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg>Exportar CSV do mês</button>
       </section>
 
       <!-- COMPARAR -->
@@ -156,13 +206,28 @@
         </form>
         <div id="resultados"></div>
       </section>
+
+      <!-- AJUSTES -->
+      <section id="aba-ajustes" class="aba">
+        <div class="card">
+          <h2>Exportar</h2>
+          <p class="sub">Todas as compras salvas, item a item, num CSV que abre no Excel ou no Google Planilhas.</p>
+          <button id="btn-csv-tudo" class="btn btn-sec" type="button"><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg>Exportar tudo (CSV)</button>
+        </div>
+        <div class="card">
+          <h2>Acesso</h2>
+          <p class="sub">Sair apaga o PIN deste aparelho. Para voltar, digite o PIN de novo.</p>
+          <button id="btn-sair" class="btn btn-perigo" type="button"><svg class="ic" aria-hidden="true"><use href="#i-sair"/></svg>Sair</button>
+        </div>
+      </section>
     </main>
 
     <nav class="nav" aria-label="Navegação">
-      <button type="button" data-aba="escanear" class="ativo">Scanner</button>
-      <button type="button" data-aba="painel">Início</button>
-      <button type="button" data-aba="dados">Dados</button>
-      <button type="button" data-aba="comparar">Comparar</button>
+      <button type="button" data-aba="painel" class="ativo"><svg class="ic" aria-hidden="true"><use href="#i-inicio"/></svg><span>Início</span></button>
+      <button type="button" data-aba="dados"><svg class="ic" aria-hidden="true"><use href="#i-compras"/></svg><span>Compras</span></button>
+      <button type="button" data-aba="escanear" class="nav-central"><span class="nav-bolha"><svg class="ic" aria-hidden="true"><use href="#i-qr"/></svg></span><span>Ler nota</span></button>
+      <button type="button" data-aba="comparar"><svg class="ic" aria-hidden="true"><use href="#i-comparar"/></svg><span>Comparar</span></button>
+      <button type="button" data-aba="ajustes"><svg class="ic" aria-hidden="true"><use href="#i-ajustes"/></svg><span>Ajustes</span></button>
     </nav>
   </div>
 

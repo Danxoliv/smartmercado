@@ -129,6 +129,7 @@ async function entrar(pin) {
     $("#tela-pin").hidden = true;
     $("#app").hidden = false;
     $("#pin-erro").textContent = "";
+    mostrarAba("painel");
   } catch (e) {
     localStorage.removeItem(CHAVE_PIN);
     $("#tela-pin").hidden = false;
@@ -137,7 +138,7 @@ async function entrar(pin) {
 }
 
 /* ---------- abas ---------- */
-const TITULOS = { escanear: "Scanner", revisao: "Revisar compra", painel: "Início", dados: "Compras salvas", comparar: "Comparar preços" };
+const TITULOS = { escanear: "Ler nota", revisao: "Revisar compra", painel: "Início", dados: "Compras", comparar: "Comparar", ajustes: "Ajustes" };
 
 function mostrarAba(nome) {
   if (nome !== "escanear") pararScanner();
@@ -333,9 +334,9 @@ function renderItens() {
           oninput: (e) => { it.nome = e.target.value; },
         }),
         h("button", {
-          type: "button", class: "item-rem", "aria-label": `Remover ${it.nome}`, text: "✕",
+          type: "button", class: "item-rem", "aria-label": `Remover ${it.nome}`,
           onclick: () => { nota.itens.splice(idx, 1); renderItens(); },
-        }),
+        }, icone("lixo")),
       ),
       h("select", { "aria-label": "Categoria", onchange: (e) => { it.categoria = e.target.value; it.categoria_manual = true; } }, opcoesCategoria(it.categoria)),
       h("div", { class: "item-grade" },
@@ -439,46 +440,77 @@ function barras(ul, linhas, rotulo) {
 }
 
 const reaisCurto = (v) => (v >= 1000 ? `${numBr.format(Math.round(v / 100) / 10)} mil` : numBr.format(Math.round(v)));
+const dataMes = (mes) => { const [a, m] = mes.split("-"); return new Date(+a, +m - 1, 1); };
+const nomeMes = (mes) => dataMes(mes).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
 
-function renderComparativo(d) {
+function irParaMes(mes) {
+  $("#mes").value = mes;
+  carregarPainel();
+}
+
+function renderComparativo(d, mes) {
   const pill = $("#p-var");
   pill.hidden = d.variacao_pct == null;
-  if (!pill.hidden) pill.textContent = `${d.variacao_pct > 0 ? "+" : ""}${numBr.format(d.variacao_pct)}% vs. mês anterior`;
+  if (!pill.hidden) {
+    $("#p-var-ic").setAttribute("href", d.variacao_pct > 0 ? "#i-sobe" : "#i-desce");
+    $("#p-var-txt").textContent = `${d.variacao_pct > 0 ? "+" : ""}${numBr.format(d.variacao_pct)}% vs. mês anterior`;
+  }
   const max = Math.max(...d.meses.map((m) => m.total)) || 1;
-  $("#p-evol").replaceChildren(...d.meses.map((m, i) => {
-    const [a, mm] = m.mes.split("-");
-    const nome = new Date(+a, +mm - 1, 1).toLocaleDateString("pt-BR", { month: "short" }).replace(".", "");
-    return h("div", { class: i === d.meses.length - 1 ? "col atual" : "col", title: `${nome}/${a}: ${brl.format(m.total)} em ${m.compras} compras` },
+  $("#p-evol").replaceChildren(...d.meses.map((m) => {
+    const nome = dataMes(m.mes).toLocaleDateString("pt-BR", { month: "short" }).replace(".", "");
+    const atual = m.mes === mes;
+    return h("button", {
+      type: "button", class: atual ? "col atual" : "col", "aria-current": atual ? "true" : null,
+      "aria-label": `${nomeMes(m.mes)}: ${brl.format(m.total)} em ${m.compras} ${m.compras === 1 ? "compra" : "compras"}`,
+      onclick: () => irParaMes(m.mes),
+    },
       h("span", { class: "val", text: m.total ? reaisCurto(m.total) : "–" }),
-      h("div", { class: "bar", style: { height: `${(m.total / max) * 100}%` } }),
-      h("span", { text: nome }),
+      h("span", { class: "bar", style: { height: `${(m.total / max) * 100}%` } }),
+      h("span", { class: "mes-nome", text: nome }),
     );
   }));
-  const maxC = Math.max(...d.categorias.map((c) => Math.max(c.atual, c.anterior))) || 1;
-  const ul = $("#p-comp");
-  if (!d.categorias.length) return ul.replaceChildren(h("li", { class: "vazio", text: "Sem dados nos dois meses." }));
-  ul.replaceChildren(...d.categorias.map((c) => h("li", {},
-    h("div", { class: "rotulo" }, h("span", { text: c.categoria }), h("strong", { text: brl.format(c.atual) })),
-    h("div", { class: "trilho" }, h("div", { class: "preench", style: { width: `${(c.atual / maxC) * 100}%` } })),
-    h("div", { class: "trilho ant" }, h("div", { class: "preench", style: { width: `${(c.anterior / maxC) * 100}%` } })),
-    h("span", { class: "ant-txt", text: `mês anterior ${brl.format(c.anterior)}` }),
+}
+
+/** Rosca + legenda numa só lista: valor, % do mês e diferença para o mês anterior. */
+function renderCategorias(linhas, comp) {
+  const ul = $("#p-cat");
+  const anterior = Object.fromEntries(comp.categorias.map((c) => [c.categoria, c.anterior]));
+  const cores = rosca($("#p-donut"), linhas.map((l) => ({ rotulo: l.categoria, valor: l.total })), "Total do mês", brl.format);
+  const total = cores.reduce((s, c) => s + c.valor, 0) || 1;
+  ul.replaceChildren(...cores.map((c) => {
+    const ant = anterior[c.rotulo] || 0, dif = c.valor - ant;
+    return h("li", {},
+      h("i", { class: "ponto", style: { background: c.cor } }),
+      h("span", { class: "nome" }, c.rotulo,
+        h("span", { class: "dif", text: !ant ? "nada no mês anterior" : Math.abs(dif) < 0.005 ? "igual ao mês anterior" : `${dif > 0 ? "+" : "−"}${brl.format(Math.abs(dif))} vs. mês anterior` })),
+      h("span", { class: "pct", text: `${numBr.format(Math.round((c.valor / total) * 1000) / 10)}%` }),
+      h("strong", { text: brl.format(c.valor) }),
+    );
+  }));
+}
+
+function renderRecentes(compras) {
+  $("#p-compras").replaceChildren(...compras.slice(0, 5).map((c) => h("li", {},
+    h("span", { class: "lista-ic" }, icone("carrinho")),
+    h("div", { class: "info" },
+      h("strong", { text: c.mercado }),
+      h("span", { class: "sub", text: `${diaBr.format(new Date(c.data))} · ${c.qtd_itens} ${c.qtd_itens === 1 ? "item" : "itens"}` }),
+    ),
+    h("span", { class: "valor", text: brl.format(c.total) }),
+    h("button", { type: "button", class: "item-rem", "aria-label": `Excluir compra de ${c.mercado}`, onclick: () => excluirCompra(c) }, icone("lixo")),
   )));
 }
 
-function renderCategorias(linhas) {
-  const ul = $("#p-cat");
-  if (!linhas.length) {
-    $("#p-donut").replaceChildren();
-    return ul.replaceChildren(h("li", { class: "vazio", text: "Sem dados no mês." }));
+/** Mês sem compras: diz o que fazer e oferece o último mês com compras (dentro dos 6 meses do comparativo). */
+function renderVazio(mes, comp) {
+  $("#p-vazio-titulo").textContent = `Nenhuma compra em ${nomeMes(mes)}`;
+  const ultimo = comp.meses.filter((m) => m.compras && m.mes !== mes).pop();
+  const btn = $("#p-vazio-ultimo");
+  btn.hidden = !ultimo;
+  if (ultimo) {
+    btn.textContent = `Ver ${nomeMes(ultimo.mes)} (${ultimo.compras} ${ultimo.compras === 1 ? "compra" : "compras"})`;
+    btn.onclick = () => irParaMes(ultimo.mes);
   }
-  const cores = rosca($("#p-donut"), linhas.map((l) => ({ rotulo: l.categoria, valor: l.total })), "Total do mês", brl.format);
-  const total = cores.reduce((s, c) => s + c.valor, 0) || 1;
-  ul.replaceChildren(...cores.map((c) => h("li", {},
-    h("i", { class: "ponto", style: { background: c.cor } }),
-    h("span", { class: "nome", text: c.rotulo }),
-    h("span", { class: "pct", text: `${numBr.format(Math.round((c.valor / total) * 1000) / 10)}%` }),
-    h("strong", { text: brl.format(c.valor) }),
-  )));
 }
 
 async function carregarPainel() {
@@ -489,24 +521,19 @@ async function carregarPainel() {
       api(`/api/painel?mes=${encodeURIComponent(mes)}`),
       api(`/api/comparativo?mes=${encodeURIComponent(mes)}`),
     ]);
-    renderComparativo(comp);
     $("#p-total").textContent = brl.format(p.total);
-    $("#p-qtd").textContent = `${p.qtd_compras} ${p.qtd_compras === 1 ? "compra" : "compras"}`;
-    renderCategorias(p.por_categoria);
+    $("#p-qtd").textContent = p.qtd_compras
+      ? `${p.qtd_compras} ${p.qtd_compras === 1 ? "compra" : "compras"} · ticket médio ${brl.format(comp.ticket_medio)}`
+      : nomeMes(mes);
+    renderComparativo(comp, mes);
+    const vazio = !p.qtd_compras;
+    $("#p-vazio").hidden = !vazio;
+    $("#p-recentes").hidden = vazio;
+    $("#p-analise").classList.toggle("so-tendencia", vazio);
+    if (vazio) return renderVazio(mes, comp);
+    renderCategorias(p.por_categoria, comp);
     barras($("#p-mercado"), p.por_mercado, (l) => `${l.mercado} (${l.compras})`);
-    const ul = $("#p-compras");
-    if (!p.compras.length) return ul.replaceChildren(h("li", { class: "vazio", text: "Nenhuma compra neste mês." }));
-    ul.replaceChildren(...p.compras.map((c) => h("li", {},
-      h("div", { class: "info" },
-        h("strong", { text: c.mercado }),
-        h("span", { class: "sub", text: `${dataBr.format(new Date(c.data))} · ${c.qtd_itens} itens · ${{ foto: "foto", xml: "XML" }[c.origem] || "QR Code"}` }),
-      ),
-      h("span", { class: "valor", text: brl.format(c.total) }),
-      h("button", {
-        type: "button", class: "item-rem", "aria-label": `Excluir compra de ${c.mercado}`, text: "✕",
-        onclick: () => excluirCompra(c),
-      }),
-    )));
+    renderRecentes(p.compras);
   });
 }
 
@@ -613,8 +640,15 @@ function ligarEventos() {
     const pin = $("#pin").value.trim();
     if (pin) entrar(pin);
   });
-  $("#btn-sair").addEventListener("click", () => { if (!nota || confirm("Descartar a compra em revisão?")) { nota = null; editando = null; sair(); } });
+  $("#btn-sair").addEventListener("click", sair);
   document.querySelectorAll(".nav button").forEach((b) => b.addEventListener("click", () => mostrarAba(b.dataset.aba)));
+  document.querySelectorAll("[data-ir]").forEach((b) => b.addEventListener("click", () => mostrarAba(b.dataset.ir)));
+  $("#at-qr").addEventListener("click", () => { mostrarAba("escanear"); iniciarScanner(); });
+  $("#btn-ver-todas").addEventListener("click", () => {
+    $("#dmes").value = $("#mes").value;
+    $("#dmes").dataset.iniciado = "1";
+    mostrarAba("dados");
+  });
 
   $("#btn-scan").addEventListener("click", iniciarScanner);
   $("#btn-scan-parar").addEventListener("click", pararScanner);
@@ -648,7 +682,7 @@ function ligarEventos() {
   $("#dmes").addEventListener("change", carregarDados);
   $("#dfiltro").addEventListener("input", renderDados);
   $("#dcat").addEventListener("change", renderDados);
-  $("#btn-csv-mes").addEventListener("click", () => baixarCsv($("#mes").value || mesAtual()));
+  $("#btn-csv-mes").addEventListener("click", () => baixarCsv($("#dmes").value || null));
   $("#btn-csv-tudo").addEventListener("click", () => baixarCsv(null));
 
   $("#form-busca").addEventListener("submit", (e) => {

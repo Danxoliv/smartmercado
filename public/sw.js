@@ -1,5 +1,5 @@
 /* Service worker: app shell em cache para abrir offline/instalar. A API (/api) nunca é cacheada. */
-const VERSAO = "sm-v8";
+const VERSAO = "sm-v9";
 const SHELL = [
   "/",
   "/index.html",
