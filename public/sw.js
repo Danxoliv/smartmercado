@@ -1,5 +1,5 @@
 /* Service worker: app shell em cache para abrir offline/instalar. A API (/api) nunca é cacheada. */
-const VERSAO = "sm-v9";
+const VERSAO = "sm-v10";
 const SHELL = [
   "/",
   "/index.html",
@@ -14,7 +14,7 @@ const SHELL = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
@@ -30,15 +30,18 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
 
+  // "no-cache" revalida com o servidor: sem isso o cache HTTP do navegador entrega JS/CSS velho depois de um deploy.
+  const daRede = () => fetch(req, { cache: "no-cache" });
+
   if (req.mode === "navigate") {
     // Rede primeiro para pegar versões novas; cache se estiver offline.
-    e.respondWith(fetch(req).catch(() => caches.match("/index.html")));
+    e.respondWith(daRede().catch(() => caches.match("/index.html")));
     return;
   }
   // Rede primeiro também para JS/CSS: HTML novo com script antigo deixava telas recém-publicadas vazias.
   // O cache só é usado quando não há internet.
   e.respondWith(
-    fetch(req)
+    daRede()
       .then((resp) => {
         if (resp.ok) {
           const copia = resp.clone();

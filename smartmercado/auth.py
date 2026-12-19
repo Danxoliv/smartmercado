@@ -1,6 +1,7 @@
 """Proteção por PIN (variável APP_PIN) para todas as rotas /api."""
 
 import hmac
+import math
 import os
 import threading
 import time
@@ -29,7 +30,8 @@ def exigir_pin(request: Request, x_app_pin: str | None = Header(default=None)) -
     with _lock:
         falhas, ate = _falhas.get(ip, (0, 0.0))
         if falhas >= MAX_FALHAS and agora < ate:
-            raise HTTPException(429, "Muitas tentativas. Aguarde alguns minutos.")
+            espera = math.ceil(ate - agora)
+            raise HTTPException(429, f"Muitas tentativas. Tente de novo em {math.ceil(espera / 60)} min.", headers={"Retry-After": str(espera)})
     if x_app_pin and hmac.compare_digest(x_app_pin.encode(), pin.encode()):
         with _lock:
             _falhas.pop(ip, None)

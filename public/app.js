@@ -9,8 +9,10 @@ const TOLERANCIA = 0.05;
 const CHAVE_PIN = "sm_pin";
 
 const $ = (sel) => document.querySelector(sel);
-const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
-const brlUnit = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2, maximumFractionDigits: 3 });
+// Um só formato de dinheiro: 2 casas, e a 3ª só quando existe (combustível).
+const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2, maximumFractionDigits: 3 });
+// Campos da revisão: mesma regra de casas (o input number exige ponto).
+const casas = (v) => (Number(v.toFixed(2)) === v ? v.toFixed(2) : String(v));
 const numBr = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 });
 const dataBr = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
 const diaBr = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "America/Sao_Paulo" });
@@ -20,6 +22,9 @@ let nota = null;       // nota em revisão
 let editando = null;   // chave da compra já salva que está sendo editada (null = compra nova)
 let scanner = null;    // instância do Html5Qrcode
 let ocupado = false;
+let mesSel = null;     // mês escolhido, o mesmo no Início e em Compras
+let todosMeses = false; // Compras com o campo de mês vazio
+let voltarPara = "painel"; // tela de onde a compra salva foi aberta
 
 /* ---------- DOM seguro ---------- */
 function h(tag, props = {}, ...filhos) {
@@ -42,14 +47,19 @@ function h(tag, props = {}, ...filhos) {
 
 /* ---------- feedback ---------- */
 let toastTimer;
-function toast(msg, erro = false) {
+function toast(msg, erro = false, desfazer = null) {
   const t = $("#toast");
-  t.textContent = msg;
+  t.replaceChildren(h("span", { text: msg }), desfazer
+    ? h("button", { type: "button", text: "Desfazer", onclick: () => { t.hidden = true; desfazer(); } })
+    : "");
   t.classList.toggle("erro-t", erro);
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, erro ? 6000 : 3000);
+  toastTimer = setTimeout(() => { t.hidden = true; }, erro || desfazer ? 6000 : 3000);
 }
+
+/** Erros nossos já vêm em português; os do navegador (em inglês) viram uma frase genérica. */
+const msgErro = (e) => (e instanceof ErroApi || e?.constructor === Error ? e.message : "Algo deu errado. Tente de novo.");
 
 function setOcupado(sim, msg = "Processando…") {
   ocupado = sim;
@@ -65,8 +75,19 @@ async function comBloqueio(msg, fn) {
   if (ocupado) return;
   setOcupado(true, msg);
   try { return await fn(); }
-  catch (e) { toast(e.message || "Erro inesperado.", true); }
+  catch (e) { toast(msgErro(e), true); }
   finally { setOcupado(false); }
+}
+
+/** Leituras carregam no próprio lugar, sem travar a tela. `atual()` descarta resposta que chegou atrasada. */
+const pedidos = {};
+async function carregarEm(alvo, fn, falhou) {
+  const n = (pedidos[alvo.id] = (pedidos[alvo.id] || 0) + 1);
+  const atual = () => pedidos[alvo.id] === n;
+  alvo.setAttribute("aria-busy", "true");
+  try { await fn(atual); }
+  catch (e) { if (atual()) { toast(msgErro(e), true); falhou?.(); } }
+  finally { if (atual()) alvo.removeAttribute("aria-busy"); }
 }
 
 /* ---------- API ---------- */
@@ -78,10 +99,18 @@ function detalheErro(corpo, status) {
   const d = corpo && corpo.detail;
   if (typeof d === "string") return d;
   if (Array.isArray(d)) {
-    return d.map((e) => `${(e.loc || []).slice(1).join(" › ")}: ${e.msg}`).join("\n");
+    const campos = d.map((e) => {
+      const loc = (e.loc || []).slice(1);
+      const campo = String(loc[loc.length - 1] ?? "");
+      return (loc[0] === "itens" && typeof loc[1] === "number" ? `item ${loc[1] + 1}: ` : "") + (CAMPOS[campo] || campo);
+    });
+    return `Confira ${[...new Set(campos)].join(", ")}.`;
   }
-  return `Erro ${status}.`;
+  if (status >= 500) return `O servidor falhou (erro ${status}). Tente de novo em instantes.`;
+  return `Não deu certo (erro ${status}). Tente de novo.`;
 }
+const CAMPOS = { nome: "o nome", qtd: "a quantidade", preco_unit: "o preço unitário", preco_total: "o total", categoria: "a categoria",
+  ean: "o código de barras", estabelecimento: "o estabelecimento", data: "a data", total: "o valor pago", chave: "a chave de acesso", q: "a busca", url: "o link" };
 
 async function api(caminho, opcoes = {}) {
   const pin = localStorage.getItem(CHAVE_PIN) || "";
@@ -93,16 +122,16 @@ async function api(caminho, opcoes = {}) {
   }
   let resp;
   try {
-    resp = await fetch(caminho, { method: opcoes.method || "GET", headers, body: corpo, cache: "no-store" });
+    resp = await fetch(caminho, { method: opcoes.method || "GET", headers, body: corpo, cache: "no-store", keepalive: opcoes.keepalive });
   } catch {
-    throw new ErroApi("Sem conexão com o servidor.", 0);
+    throw new ErroApi("Sem conexão com o servidor. Confira a internet e tente de novo.", 0);
   }
   if (resp.status === 401) {
     sair();
     throw new ErroApi("PIN inválido. Entre novamente.", 401);
   }
   if (opcoes.blob) {
-    if (!resp.ok) throw new ErroApi(`Erro ${resp.status}.`, resp.status);
+    if (!resp.ok) throw new ErroApi(detalheErro(await resp.json().catch(() => null), resp.status), resp.status);
     return resp;
   }
   const dados = await resp.json().catch(() => null);
@@ -112,6 +141,7 @@ async function api(caminho, opcoes = {}) {
 
 /* ---------- PIN ---------- */
 function sair() {
+  efetivarExclusao(); // antes de apagar o PIN
   localStorage.removeItem(CHAVE_PIN);
   pararScanner();
   $("#app").hidden = true;
@@ -133,7 +163,7 @@ async function entrar(pin) {
   } catch (e) {
     localStorage.removeItem(CHAVE_PIN);
     $("#tela-pin").hidden = false;
-    $("#pin-erro").textContent = e.message;
+    $("#pin-erro").textContent = msgErro(e);
   }
 }
 
@@ -143,12 +173,17 @@ const TITULOS = { escanear: "Ler nota", revisao: "Revisar compra", painel: "Iní
 function mostrarAba(nome) {
   if (nome !== "escanear") pararScanner();
   document.querySelectorAll(".aba").forEach((s) => s.classList.toggle("ativa", s.id === `aba-${nome}`));
-  document.querySelectorAll(".nav button").forEach((b) => b.classList.toggle("ativo", b.dataset.aba === nome));
+  document.querySelectorAll(".nav button").forEach((b) => {
+    const ativo = b.dataset.aba === nome;
+    b.classList.toggle("ativo", ativo);
+    if (ativo) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
   $("#titulo").textContent = TITULOS[nome];
   $(".nav").hidden = nome === "revisao";
   window.scrollTo(0, 0);
   if (nome === "painel") carregarPainel();
   if (nome === "dados") carregarDados();
+  if (nome === "comparar") carregarSugestoes();
 }
 
 /* ---------- leitura por QR Code ---------- */
@@ -284,18 +319,25 @@ function agoraLocal() {
   return d.toISOString().slice(0, 16);
 }
 
-function abrirRevisao(dados, chaveSalva = null) {
+function abrirRevisao(dados, chaveSalva = null, itemTocado = null) {
   nota = structuredClone(dados);
   editando = chaveSalva;
   $("#rev-mercado").value = nota.estabelecimento || nota.mercado || "";
   $("#rev-data").value = paraDatetimeLocal(nota.data) || agoraLocal(); // cupom não fiscal costuma não ter data
-  $("#rev-total").value = (nota.total ?? 0).toFixed(2);
+  $("#rev-total").value = casas(nota.total ?? 0);
   $("#rev-chave").value = nota.chave || "";
   $("#rev-chave").readOnly = !!editando;
   $("#btn-salvar").textContent = editando ? "Salvar alterações" : "Salvar compra";
+  $("#btn-excluir").hidden = !editando;
   renderItens();
   mostrarAba("revisao");
   $("#titulo").textContent = editando ? "Editar compra" : TITULOS.revisao;
+  const li = itemTocado == null ? null : $("#rev-itens").children[itemTocado];
+  if (li) {
+    li.classList.add("item-tocado");
+    li.scrollIntoView({ block: "center" });
+    li.querySelector("input").focus({ preventScroll: true });
+  }
 }
 
 function opcoesCategoria(atual) {
@@ -310,22 +352,20 @@ function renderItens() {
     const num = (rotulo, campo, passo, aoMudar) => h("div", {},
       h("label", { for: `${id}${campo}`, text: rotulo }),
       h("input", {
-        id: `${id}${campo}`, type: "number", inputmode: "decimal", step: passo, min: "0", value: String(it[campo]),
+        id: `${id}${campo}`, type: "number", inputmode: "decimal", step: passo, min: "0", value: campo === "qtd" ? String(it[campo]) : casas(it[campo]),
         oninput: (e) => {
           const v = parseFloat(e.target.value);
           if (!(v >= 0)) return;
           it[campo] = v;
           aoMudar();
-          // editando uma compra salva, o valor pago acompanha os itens
-          if (editando) $("#rev-total").value = arred(nota.itens.reduce((t, i) => t + i.preco_total, 0) - (nota.descontos || 0)).toFixed(2);
-          atualizarResumo();
+          itensMudaram();
         },
       }),
     );
     // qtd e preço unitário recalculam o total; o total também pode ser corrigido direto (ex.: peso arredondado)
     const recalcular = () => {
       it.preco_total = arred(it.preco_unit * it.qtd);
-      $(`#${id}preco_total`).value = String(it.preco_total);
+      $(`#${id}preco_total`).value = casas(it.preco_total);
     };
     return h("li", { class: "item" },
       h("div", { class: "item-topo" },
@@ -335,14 +375,14 @@ function renderItens() {
         }),
         h("button", {
           type: "button", class: "item-rem", "aria-label": `Remover ${it.nome}`,
-          onclick: () => { nota.itens.splice(idx, 1); renderItens(); },
+          onclick: () => removerItem(idx),
         }, icone("lixo")),
       ),
       h("select", { "aria-label": "Categoria", onchange: (e) => { it.categoria = e.target.value; it.categoria_manual = true; } }, opcoesCategoria(it.categoria)),
       h("div", { class: "item-grade" },
         num(`Qtd (${it.unidade})`, "qtd", "any", recalcular),
         num("Unit. (R$)", "preco_unit", "any", recalcular),
-        num("Total (R$)", "preco_total", "0.01", () => {}),
+        num("Total (R$)", "preco_total", "any", () => {}),
       ),
       (it.ean || it.codigo) ? h("div", { class: "item-cod", text: it.ean ? `EAN ${it.ean}` : `Cód. ${it.codigo}` }) : null,
     );
@@ -350,12 +390,38 @@ function renderItens() {
   atualizarResumo();
 }
 
+/** Editando uma compra salva, o valor pago acompanha os itens. */
+function itensMudaram() {
+  if (editando) $("#rev-total").value = casas(Math.max(0, arred(nota.itens.reduce((t, i) => t + i.preco_total, 0) - (nota.descontos || 0))));
+  atualizarResumo();
+}
+
+function removerItem(idx) {
+  const daNota = nota;
+  const [item] = nota.itens.splice(idx, 1);
+  renderItens();
+  itensMudaram();
+  toast("Item removido.", false, () => {
+    if (nota !== daNota) return;
+    nota.itens.splice(idx, 0, item);
+    renderItens();
+    itensMudaram();
+  });
+}
+
+function adicionarItem() {
+  nota.itens.push({ nome: "", qtd: 1, unidade: "UN", preco_unit: 0, preco_total: 0, categoria: "Outros" });
+  renderItens();
+  itensMudaram();
+  $("#rev-itens").lastElementChild.querySelector("input").focus();
+}
+
 function atualizarResumo() {
   const soma = arred(nota.itens.reduce((s, i) => s + i.preco_total, 0));
   const descontos = nota.descontos || 0;
   const total = parseFloat($("#rev-total").value) || 0;
   const dif = arred(soma - descontos - total);
-  const partes = [`${nota.itens.length} itens`, `soma ${brl.format(soma)}`];
+  const partes = [`${nota.itens.length} ${nota.itens.length === 1 ? "item" : "itens"}`, `soma ${brl.format(soma)}`];
   if (descontos) partes.push(`descontos ${brl.format(descontos)}`);
   if (!editando && !nota.chave) partes.push("sem chave fiscal: o app cria um ID");
   if (!editando && !nota.data) partes.push("sem data no cupom: usei agora");
@@ -381,7 +447,7 @@ function fecharRevisao(destino) {
 
 function cancelarRevisao() {
   if (nota && !confirm(editando ? "Descartar as alterações?" : "Descartar esta compra?")) return;
-  fecharRevisao(editando ? "dados" : "escanear");
+  fecharRevisao(editando ? voltarPara : "escanear");
 }
 
 function salvar() {
@@ -420,7 +486,7 @@ function salvar() {
   }).then((ok) => {
     if (!ok) return;
     toast(alterando ? "Compra atualizada!" : "Compra salva!");
-    fecharRevisao(alterando ? "dados" : "painel");
+    fecharRevisao(alterando ? voltarPara : "painel");
   });
 }
 
@@ -444,7 +510,8 @@ const dataMes = (mes) => { const [a, m] = mes.split("-"); return new Date(+a, +m
 const nomeMes = (mes) => dataMes(mes).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
 
 function irParaMes(mes) {
-  $("#mes").value = mes;
+  mesSel = mes;
+  todosMeses = false;
   carregarPainel();
 }
 
@@ -490,15 +557,29 @@ function renderCategorias(linhas, comp) {
 }
 
 function renderRecentes(compras) {
-  $("#p-compras").replaceChildren(...compras.slice(0, 5).map((c) => h("li", {},
-    h("span", { class: "lista-ic" }, icone("carrinho")),
-    h("div", { class: "info" },
-      h("strong", { text: c.mercado }),
-      h("span", { class: "sub", text: `${diaBr.format(new Date(c.data))} · ${c.qtd_itens} ${c.qtd_itens === 1 ? "item" : "itens"}` }),
+  $("#p-compras").replaceChildren(...compras.filter((c) => !ocultas.has(c.chave)).slice(0, 5).map((c) => h("li", {},
+    h("button", { type: "button", onclick: () => abrirCompra(c.chave) },
+      h("span", { class: "lista-ic" }, icone("carrinho")),
+      h("span", { class: "info" },
+        h("strong", { text: c.mercado }),
+        h("span", { class: "sub", text: `${diaBr.format(new Date(c.data))} · ${c.qtd_itens} ${c.qtd_itens === 1 ? "item" : "itens"}` }),
+      ),
+      h("span", { class: "valor", text: brl.format(c.total) }),
+      icone("seta"),
     ),
-    h("span", { class: "valor", text: brl.format(c.total) }),
-    h("button", { type: "button", class: "item-rem", "aria-label": `Excluir compra de ${c.mercado}`, onclick: () => excluirCompra(c) }, icone("lixo")),
   )));
+}
+
+/** O painel só tem o resumo: busca a compra completa antes de abrir. */
+function abrirCompra(chave) {
+  carregarEm($("#p-recentes"), async (atual) => {
+    const { compras } = await api(`/api/compras?mes=${encodeURIComponent(mesSel)}`);
+    if (!atual() || !$("#aba-painel").classList.contains("ativa")) return;
+    const c = compras.find((x) => x.chave === chave);
+    if (!c) throw new Error("Essa compra não existe mais.");
+    voltarPara = "painel";
+    abrirRevisao(c, chave);
+  });
 }
 
 /** Mês sem compras: diz o que fazer e oferece o último mês com compras (dentro dos 6 meses do comparativo). */
@@ -513,14 +594,16 @@ function renderVazio(mes, comp) {
   }
 }
 
-async function carregarPainel() {
-  const mes = $("#mes").value || mesAtual();
+function carregarPainel() {
+  mesSel ||= mesAtual();
+  const mes = mesSel;
   $("#mes").value = mes;
-  await comBloqueio("Carregando painel…", async () => {
+  return carregarEm($("#aba-painel"), async (atual) => {
     const [p, comp] = await Promise.all([
       api(`/api/painel?mes=${encodeURIComponent(mes)}`),
       api(`/api/comparativo?mes=${encodeURIComponent(mes)}`),
     ]);
+    if (!atual()) return;
     $("#p-total").textContent = brl.format(p.total);
     $("#p-qtd").textContent = p.qtd_compras
       ? `${p.qtd_compras} ${p.qtd_compras === 1 ? "compra" : "compras"} · ticket médio ${brl.format(comp.ticket_medio)}`
@@ -529,20 +612,55 @@ async function carregarPainel() {
     const vazio = !p.qtd_compras;
     $("#p-vazio").hidden = !vazio;
     $("#p-recentes").hidden = vazio;
+    $("#p-analise").hidden = false;
     $("#p-analise").classList.toggle("so-tendencia", vazio);
     if (vazio) return renderVazio(mes, comp);
     renderCategorias(p.por_categoria, comp);
     barras($("#p-mercado"), p.por_mercado, (l) => `${l.mercado} (${l.compras})`);
     renderRecentes(p.compras);
+  }, () => { // não deixa números de outro mês na tela
+    $("#p-total").textContent = "—";
+    $("#p-qtd").textContent = "Não deu para carregar. Toque em Início para tentar de novo.";
+    ["#p-var", "#p-vazio", "#p-recentes", "#p-analise"].forEach((s) => { $(s).hidden = true; });
   });
 }
 
-function excluirCompra(c) {
-  if (!confirm(`Excluir a compra de ${c.mercado} (${brl.format(c.total)})?`)) return;
-  comBloqueio("Excluindo…", async () => {
-    await api(`/api/compras/${encodeURIComponent(c.chave)}`, { method: "DELETE" });
-    toast("Compra excluída.");
-  }).then(carregarPainel);
+/* ---------- exclusão com "Desfazer": só vai ao servidor depois de 6 s ---------- */
+const ocultas = new Set(); // escondidas das listas enquanto a exclusão não termina
+let pendente = null;
+
+function recarregarAba() {
+  if ($("#aba-painel").classList.contains("ativa")) carregarPainel();
+  if ($("#aba-dados").classList.contains("ativa")) carregarDados();
+}
+
+// shortcut: os totais do Início só mudam quando o servidor apaga; se o app fechar antes, a compra continua salva.
+function excluirCompra(chave) {
+  efetivarExclusao();
+  ocultas.add(chave);
+  const p = (pendente = { chave, timer: setTimeout(efetivarExclusao, 6000) });
+  recarregarAba();
+  toast("Compra excluída.", false, () => {
+    if (pendente !== p) return;
+    clearTimeout(p.timer);
+    pendente = null;
+    ocultas.delete(chave);
+    recarregarAba();
+  });
+}
+
+async function efetivarExclusao() {
+  const p = pendente;
+  if (!p) return;
+  pendente = null;
+  clearTimeout(p.timer);
+  try {
+    await api(`/api/compras/${encodeURIComponent(p.chave)}`, { method: "DELETE", keepalive: true });
+  } catch (e) {
+    if (e.status !== 404) toast(`A compra não foi excluída. ${msgErro(e)}`, true);
+  }
+  ocultas.delete(p.chave);
+  recarregarAba();
 }
 
 function baixarCsv(mes) {
@@ -563,46 +681,93 @@ const LIMITE_LINHAS = 500;
 let comprasCarregadas = [];
 const semAcento = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-async function carregarDados() {
-  if (!$("#dmes").dataset.iniciado) { $("#dmes").value = mesAtual(); $("#dmes").dataset.iniciado = "1"; }
-  const mes = $("#dmes").value; // vazio = todas as compras
-  await comBloqueio("Carregando compras…", async () => {
-    comprasCarregadas = (await api(`/api/compras${mes ? `?mes=${encodeURIComponent(mes)}` : ""}`)).compras;
+function carregarDados() {
+  mesSel ||= mesAtual();
+  const mes = todosMeses ? "" : mesSel; // vazio = todas as compras
+  $("#dmes").value = mes;
+  return carregarEm($("#aba-dados"), async (atual) => {
+    const { compras } = await api(`/api/compras${mes ? `?mes=${encodeURIComponent(mes)}` : ""}`);
+    if (!atual()) return;
+    comprasCarregadas = compras;
     renderDados();
+  }, () => {
+    comprasCarregadas = [];
+    renderDados();
+    $("#d-vazio").hidden = true;
+    $("#d-resumo").textContent = "Não deu para carregar. Toque em Compras para tentar de novo.";
   });
 }
 
 function renderDados() {
   const filtro = semAcento($("#dfiltro").value.trim()), cat = $("#dcat").value;
-  const linhas = comprasCarregadas.flatMap((c) => c.itens.map((i) => ({ c, i })))
-    .filter(({ c, i }) => (!cat || i.categoria === cat) && (!filtro || semAcento(`${i.nome} ${c.estabelecimento || c.mercado}`).includes(filtro)));
-  $("#d-resumo").textContent = `${comprasCarregadas.length} ${comprasCarregadas.length === 1 ? "compra" : "compras"} · ${linhas.length} ${linhas.length === 1 ? "item" : "itens"}` +
-    (linhas.length > LIMITE_LINHAS ? ` (mostrando ${LIMITE_LINHAS}; use o filtro)` : "") +
-    ($("#dmes").value ? "" : " · todos os meses");
-  $("#d-corpo").replaceChildren(...linhas.slice(0, LIMITE_LINHAS).map(({ c, i }) => h("tr", {},
-    h("td", {},
-      h("button", { type: "button", class: "link", text: i.nome, onclick: () => abrirRevisao(c, c.chave) }),
-      h("span", { class: "sub", text: `${diaBr.format(new Date(c.data))} · ${c.estabelecimento || c.mercado}` }),
-      h("span", { class: "etiqueta", text: i.categoria }),
-    ),
-    h("td", { class: "num", text: `${numBr.format(i.qtd)} ${i.unidade}` }),
-    h("td", { class: "num", text: brlUnit.format(i.preco_unit) }),
-    h("td", { class: "num", text: brl.format(i.preco_total) }),
-  )));
+  const compras = comprasCarregadas.filter((c) => !ocultas.has(c.chave));
+  let total = 0, mostrados = 0;
+  const linhas = compras.flatMap((c) => {
+    const loja = c.estabelecimento || c.mercado;
+    const itens = c.itens.map((i, n) => ({ i, n }))
+      .filter(({ i }) => (!cat || i.categoria === cat) && (!filtro || semAcento(`${i.nome} ${loja}`).includes(filtro)));
+    total += itens.length;
+    const cabem = itens.slice(0, LIMITE_LINHAS - mostrados);
+    if (!cabem.length) return [];
+    mostrados += cabem.length;
+    const abrir = (n) => { voltarPara = "dados"; abrirRevisao(c, c.chave, n); };
+    return [
+      h("tr", { class: "compra-cab" }, h("th", { colspan: "4", scope: "colgroup" }, h("div", {},
+        h("span", { text: `${diaBr.format(new Date(c.data))} · ${loja}` }),
+        h("button", { type: "button", class: "link-cab", text: "Editar compra", "aria-label": `Editar compra de ${loja}`, onclick: () => abrir(null) }),
+      ))),
+      ...cabem.map(({ i, n }) => h("tr", {},
+        h("td", {},
+          h("button", { type: "button", class: "link", text: i.nome, onclick: () => abrir(n) }),
+          h("span", { class: "etiqueta", text: i.categoria }),
+        ),
+        h("td", { class: "num", text: `${numBr.format(i.qtd)} ${i.unidade}` }),
+        h("td", { class: "num", text: brl.format(i.preco_unit) }),
+        h("td", { class: "num", text: brl.format(i.preco_total) }),
+      )),
+    ];
+  });
+  $("#d-resumo").textContent = `${compras.length} ${compras.length === 1 ? "compra" : "compras"} · ${total} ${total === 1 ? "item" : "itens"}` +
+    (total > LIMITE_LINHAS ? ` (mostrando ${LIMITE_LINHAS}; use o filtro)` : "") +
+    (todosMeses ? " · todos os meses" : "");
+  $("#d-corpo").replaceChildren(...linhas);
+  $("#d-tabela").hidden = !total;
+  $("#d-vazio").hidden = !!total;
+  $("#d-vazio-texto").textContent = compras.length ? "Nenhum item com esse filtro."
+    : todosMeses ? "Nenhuma compra salva ainda." : `Nenhuma compra em ${nomeMes(mesSel)}.`;
+  $("#d-vazio-ler").hidden = !!compras.length;
 }
 
 /* ---------- comparador ---------- */
-function buscar(q) {
-  return comBloqueio("Buscando…", async () => {
-    const { produtos } = await api(`/api/comparar?q=${encodeURIComponent(q)}`);
-    const alvo = $("#resultados");
-    if (!produtos.length) return alvo.replaceChildren(h("p", { class: "vazio", text: "Nenhum produto encontrado." }));
-    alvo.replaceChildren(...produtos.map(cardProduto));
+function carregarSugestoes() {
+  return carregarEm($("#sugestoes"), async (atual) => {
+    const { produtos } = await api("/api/sugestoes");
+    if (!atual()) return;
+    $("#sugestoes").replaceChildren(...(produtos.length
+      ? [h("h2", { text: "Mais comprados" }), h("div", { class: "fichas" }, produtos.map((p) => h("button", {
+        type: "button", text: p.nome, onclick: () => { $("#busca").value = p.nome; buscar(p.busca); },
+      })))]
+      : [h("p", { class: "vazio", text: "Salve uma compra para comparar preços entre lojas." })]));
   });
 }
 
+function buscar(q) {
+  const alvo = $("#resultados");
+  return carregarEm(alvo, async (atual) => {
+    const { produtos } = await api(`/api/comparar?q=${encodeURIComponent(q)}`);
+    if (!atual()) return;
+    if (!produtos.length) return alvo.replaceChildren(h("p", { class: "vazio", text: "Nenhum produto encontrado." }));
+    alvo.replaceChildren(...produtos.map(cardProduto));
+  }, () => alvo.replaceChildren());
+}
+
+/** "R$ 5,60/kg", quando o tamanho da embalagem está no nome do produto. */
+const porMedida = (x) => (x.preco_medida ? h("span", { class: "sub", text: `${brl.format(x.preco_medida)}/${x.medida}` }) : null);
+
 function cardProduto(p) {
-  const menor = Math.min(...p.por_mercado.map((m) => m.ultimo_preco));
+  const comparavel = p.por_mercado.every((m) => m.preco_medida && m.medida === p.por_mercado[0].medida);
+  const valorDe = (m) => (comparavel ? m.preco_medida : m.ultimo_preco);
+  const menor = Math.min(...p.por_mercado.map(valorDe));
   const tabMercados = h("table", { class: "tabela" },
     h("thead", {}, h("tr", {},
       h("th", { text: "Mercado" }), h("th", { class: "num", text: "Último" }),
@@ -610,8 +775,8 @@ function cardProduto(p) {
     )),
     h("tbody", {}, p.por_mercado.map((m) => h("tr", {},
       h("td", { text: m.mercado }),
-      h("td", { class: m.ultimo_preco === menor && p.por_mercado.length > 1 ? "num melhor" : "num", text: brlUnit.format(m.ultimo_preco) }),
-      h("td", { class: "num", text: brlUnit.format(m.menor_preco) }),
+      h("td", { class: valorDe(m) === menor && p.por_mercado.length > 1 ? "num melhor" : "num" }, brl.format(m.ultimo_preco), porMedida(m)),
+      h("td", { class: "num", text: brl.format(m.menor_preco) }),
       h("td", { class: "num", text: diaBr.format(new Date(m.data)) }),
     ))),
   );
@@ -622,7 +787,7 @@ function cardProduto(p) {
     h("tbody", {}, p.historico.map((x) => h("tr", {},
       h("td", { text: diaBr.format(new Date(x.data)) }),
       h("td", { text: x.mercado }),
-      h("td", { class: "num", text: `${brlUnit.format(x.preco_unit)}/${x.unidade}` }),
+      h("td", { class: "num" }, `${brl.format(x.preco_unit)}/${x.unidade}`, porMedida(x)),
     ))),
   );
   return h("div", { class: "card" },
@@ -645,9 +810,18 @@ function ligarEventos() {
   document.querySelectorAll("[data-ir]").forEach((b) => b.addEventListener("click", () => mostrarAba(b.dataset.ir)));
   $("#at-qr").addEventListener("click", () => { mostrarAba("escanear"); iniciarScanner(); });
   $("#btn-ver-todas").addEventListener("click", () => {
-    $("#dmes").value = $("#mes").value;
-    $("#dmes").dataset.iniciado = "1";
+    todosMeses = false;
     mostrarAba("dados");
+  });
+  // os atalhos e botões de arquivo são <label>: precisam responder ao teclado
+  document.querySelectorAll("label.btn, label.atalho").forEach((l) => {
+    l.tabIndex = 0;
+    l.setAttribute("role", "button");
+    l.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      document.getElementById(l.htmlFor).click();
+    });
   });
 
   $("#btn-scan").addEventListener("click", iniciarScanner);
@@ -677,9 +851,19 @@ function ligarEventos() {
   $("#rev-total").addEventListener("input", atualizarResumo);
   $("#btn-cancelar").addEventListener("click", cancelarRevisao);
   $("#btn-salvar").addEventListener("click", salvar);
+  $("#btn-add-item").addEventListener("click", adicionarItem);
+  $("#btn-excluir").addEventListener("click", () => {
+    const chave = editando;
+    fecharRevisao(voltarPara);
+    excluirCompra(chave);
+  });
 
-  $("#mes").addEventListener("change", carregarPainel);
-  $("#dmes").addEventListener("change", carregarDados);
+  $("#mes").addEventListener("change", () => irParaMes($("#mes").value || mesAtual()));
+  $("#dmes").addEventListener("change", () => {
+    todosMeses = !$("#dmes").value;
+    if (!todosMeses) mesSel = $("#dmes").value;
+    carregarDados();
+  });
   $("#dfiltro").addEventListener("input", renderDados);
   $("#dcat").addEventListener("change", renderDados);
   $("#btn-csv-mes").addEventListener("click", () => baixarCsv($("#dmes").value || null));
@@ -691,6 +875,7 @@ function ligarEventos() {
     if (q.length >= 2) buscar(q);
   });
 
+  window.addEventListener("pagehide", efetivarExclusao);
   window.addEventListener("beforeunload", (e) => { if (nota) e.preventDefault(); });
 }
 

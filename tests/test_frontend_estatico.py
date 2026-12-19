@@ -3,6 +3,10 @@
 import re
 from pathlib import Path
 
+import pytest
+
+from smartmercado.util import tamanho_embalagem
+
 PUBLIC = Path(__file__).resolve().parent.parent / "public"
 HTML = (PUBLIC / "index.html").read_text(encoding="utf-8")
 JS = {n: (PUBLIC / n).read_text(encoding="utf-8") for n in ("app.js", "graficos.js", "sw.js")}  # sem vendor/
@@ -76,3 +80,30 @@ def test_comparar_devolve_categoria(client):
              "itens": [{"nome": "DIPIRONA 500MG", "qtd": 1, "unidade": "UN", "preco_unit": 5.0, "preco_total": 5.0, "categoria": "Saúde/Farmácia"}]}
     client.post("/api/compras", json=corpo)
     assert client.get("/api/comparar?q=dipirona").json()["produtos"][0]["categoria"] == "Saúde/Farmácia"
+
+
+@pytest.mark.parametrize("nome,esperado", [
+    ("ARROZ TIO JOAO 5KG", (5, "kg")), ("MANTEIGA CAGEL 200G", (0.2, "kg")), ("REFRIG COCA COLA 2L", (2, "L")),
+    ("SUCO 1,5 LT", (1.5, "L")), ("CERVEJA 12X350ML", (4.2, "L")), ("DIPIRONA 500MG 10CP", None),
+    ("CERVEJA 350ML C/12", None), ("SABAO LEVE 1KG PAGUE 900G", None), ("PROTETOR SOLAR FPS50", None),
+])
+def test_tamanho_da_embalagem(nome, esperado):
+    assert tamanho_embalagem(nome) == esperado
+
+
+def test_sugestoes_e_preco_por_medida(client):
+    from .conftest import gerar_chave
+
+    arroz = {"nome": "ARROZ 5KG", "qtd": 1, "unidade": "UN", "preco_unit": 28.0, "preco_total": 28.0, "categoria": "Mercearia"}
+    sal = {"nome": "SAL 1KG", "qtd": 1, "unidade": "UN", "preco_unit": 2.0, "preco_total": 2.0, "categoria": "Mercearia"}
+    for n, itens in ((5, [sal, arroz]), (6, [arroz])):
+        corpo = {"chave": gerar_chave(n), "estabelecimento": "LOJA", "data": f"2026-10-0{n}T09:00:00",
+                 "total": sum(i["preco_total"] for i in itens), "origem": "foto", "itens": itens}
+        assert client.post("/api/compras", json=corpo).status_code == 201
+    assert [p["nome"] for p in client.get("/api/sugestoes").json()["produtos"]] == ["ARROZ 5KG", "SAL 1KG"]
+    loja = client.get("/api/comparar?q=arroz").json()["produtos"][0]["por_mercado"][0]
+    assert (loja["preco_medida"], loja["medida"]) == (5.6, "kg")
+
+
+def test_service_worker_revalida_com_o_servidor():
+    assert 'cache: "no-cache"' in JS["sw.js"] and 'cache: "reload"' in JS["sw.js"]

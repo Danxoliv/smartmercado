@@ -5,7 +5,7 @@ import io
 from collections import defaultdict
 from datetime import datetime
 
-from .util import formatar_cnpj, normalizar_nome, para_sp, so_digitos
+from .util import formatar_cnpj, normalizar_nome, para_sp, so_digitos, tamanho_embalagem
 
 
 def _data(nota: dict) -> datetime:
@@ -106,6 +106,30 @@ def chave_produto(item: dict) -> str:
     return f"ean:{item['ean']}" if item.get("ean") else f"nome:{normalizar_nome(item.get('nome', ''))}"
 
 
+# unidades em que uma unidade = uma embalagem (CX/FD podem ter várias; KG/L já são preço por medida)
+UNIDADES_EMBALAGEM = {"UN", "UND", "UNID", "PC", "PCT", "PT", "PTE", "GF", "FR", "SC", "BD", "LT"}
+
+
+def preco_por_medida(item: dict) -> dict:
+    """{"preco_medida", "medida"} (R$ por kg ou L), ou vazio quando o nome não diz o tamanho."""
+    tam = tamanho_embalagem(item.get("nome", ""))
+    preco = float(item.get("preco_unit") or 0)
+    if not tam or preco <= 0 or (item.get("unidade") or "UN").upper() not in UNIDADES_EMBALAGEM:
+        return {}
+    return {"preco_medida": round(preco / tam[0], 2), "medida": tam[1]}
+
+
+def mais_comprados(notas: list[dict], limite: int = 8) -> list[dict]:
+    """Produtos que aparecem em mais compras: `nome` para exibir, `busca` para o comparador."""
+    grupos: dict[str, dict] = {}
+    for n in sorted(notas, key=_data):
+        for chave, i in {chave_produto(i): i for i in n.get("itens", [])}.items():
+            g = grupos.setdefault(chave, {"vezes": 0})
+            g["vezes"] += 1
+            g["nome"], g["busca"] = i["nome"], i.get("ean") or i["nome"][:80]
+    return sorted(grupos.values(), key=lambda g: g["vezes"], reverse=True)[:limite]
+
+
 def comparar(notas: list[dict], busca: str, limite: int = 30) -> list[dict]:
     termos = normalizar_nome(busca).split()
     digitos = so_digitos(busca)
@@ -133,6 +157,7 @@ def comparar(notas: list[dict], busca: str, limite: int = 30) -> list[dict]:
                 "preco_unit": round(float(i.get("preco_unit") or 0), 4),
                 "unidade": i.get("unidade") or "UN",
                 "qtd": i.get("qtd"),
+                **preco_por_medida(i),
                 "_dt": data,
             })
 
@@ -146,6 +171,7 @@ def comparar(notas: list[dict], busca: str, limite: int = 30) -> list[dict]:
                 por_mercado[h["mercado"]] = {
                     "mercado": h["mercado"], "ultimo_preco": h["preco_unit"], "data": h["data"],
                     "menor_preco": h["preco_unit"], "maior_preco": h["preco_unit"], "vezes": 1,
+                    **{k: h[k] for k in ("preco_medida", "medida") if k in h},
                 }
             else:
                 m["menor_preco"] = min(m["menor_preco"], h["preco_unit"])

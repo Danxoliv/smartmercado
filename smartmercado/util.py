@@ -42,6 +42,28 @@ def limpar_espacos(texto: str) -> str:
     return re.sub(r"\s+", " ", texto.replace("\xa0", " ")).strip()
 
 
+# tamanho da embalagem no nome: "5KG", "200 G", "1,5L", "12X350ML"
+_TAMANHO = re.compile(r"(?<![A-Z0-9,.])(?:(\d+) ?X ?)?(\d+(?:[.,]\d+)?) ?(KGS?|GRS?|G|ML|LTS?|L)(?![A-Z0-9])")
+_PACOTE = re.compile(r"\bC/ ?\d")  # "C/12": quantidade do fardo incerta
+
+
+def tamanho_embalagem(nome: str) -> tuple[float, str] | None:
+    """(quantidade em kg ou L, "kg"|"L") lida do nome; None se não houver ou for ambígua."""
+    texto = remover_acentos(nome).upper()
+    if _PACOTE.search(texto):
+        return None
+    achados = set()
+    for vezes, numero, unidade in _TAMANHO.findall(texto):
+        qtd = float(numero.replace(",", ".")) * int(vezes or 1)
+        if unidade in ("G", "GR", "GRS", "ML"):
+            qtd /= 1000
+        achados.add((round(qtd, 6), "L" if unidade in ("ML", "L", "LT", "LTS") else "kg"))
+    if len(achados) != 1:
+        return None
+    qtd, medida = achados.pop()
+    return (qtd, medida) if qtd > 0 else None
+
+
 def so_digitos(texto: str | None) -> str:
     return re.sub(r"\D", "", texto or "")
 

@@ -194,6 +194,11 @@ def comparar(q: str = Query(min_length=2, max_length=80), repo: Repositorio = De
     return {"produtos": relatorios.comparar(repo.listar(), q)}
 
 
+@api.get("/sugestoes")
+def sugestoes(repo: Repositorio = Depends(get_repo)):
+    return {"produtos": relatorios.mais_comprados(repo.listar())}
+
+
 @api.get("/export.csv")
 def exportar(mes: str | None = None, repo: Repositorio = Depends(get_repo)):
     if mes:

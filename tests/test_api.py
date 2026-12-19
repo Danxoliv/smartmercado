@@ -53,7 +53,9 @@ def test_pin_correto(anon):
 def test_bloqueio_apos_varias_falhas(anon):
     for _ in range(5):
         assert anon.get("/api/ping", headers={"X-App-Pin": "errado"}).status_code == 401
-    assert anon.get("/api/ping", headers={"X-App-Pin": PIN}).status_code == 429
+    bloqueado = anon.get("/api/ping", headers={"X-App-Pin": PIN})
+    assert bloqueado.status_code == 429
+    assert bloqueado.headers["Retry-After"] == "300" and "5 min" in bloqueado.json()["detail"]
 
 
 def test_sem_app_pin_configurado(anon, monkeypatch):

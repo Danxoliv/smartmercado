@@ -174,6 +174,10 @@
         </div>
         <p id="rev-aviso" class="aviso" role="status" hidden></p>
         <ul id="rev-itens" class="itens"></ul>
+        <div class="rev-extra">
+          <button id="btn-add-item" class="btn btn-sec" type="button">+ Adicionar item</button>
+          <button id="btn-excluir" class="btn btn-perigo" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-lixo"/></svg>Excluir compra</button>
+        </div>
         <div class="barra-acoes">
           <button id="btn-cancelar" class="btn btn-sec" type="button">Cancelar</button>
           <button id="btn-salvar" class="btn" type="button">Salvar compra</button>
@@ -188,7 +192,11 @@
           <div class="campo filtro-texto"><label for="dfiltro">Produto ou estabelecimento</label><input id="dfiltro" type="search" placeholder="Ex.: arroz, Mercadinho"></div>
         </div>
         <p id="d-resumo" class="sub"></p>
-        <div class="card tabela-rolavel">
+        <div id="d-vazio" class="card vazio-card" hidden>
+          <p id="d-vazio-texto" class="sub"></p>
+          <button id="d-vazio-ler" class="btn" type="button" data-ir="escanear">Ler nota</button>
+        </div>
+        <div id="d-tabela" class="card tabela-rolavel">
           <table class="tabela">
             <thead><tr><th>Produto</th><th class="num">Qtd</th><th class="num">Unit.</th><th class="num">Total</th></tr></thead>
             <tbody id="d-corpo"></tbody>
@@ -205,6 +213,7 @@
           <button class="btn" type="submit">Buscar</button>
         </form>
         <div id="resultados"></div>
+        <div id="sugestoes"></div>
       </section>
 
       <!-- AJUSTES -->
